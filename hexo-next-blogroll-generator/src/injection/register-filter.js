@@ -1,0 +1,25 @@
+'use strict';
+
+const {renderLinkgridItems, appendLinkgridItems} = require('./render-linkgrid-items');
+
+function registerFilter(hexo, config, linkSource) {
+  const expectedSource = `${config.blogrollPage}/index.md`;
+
+  hexo.extend.filter.register('before_post_render', async (data) => {
+    const source = String(data.source ?? '').replaceAll('\\', '/');
+    if (source !== expectedSource) {
+      return data;
+    }
+
+    const links = await linkSource.getBlogrollLinks();
+    const renderedItems = renderLinkgridItems(hexo, links);
+
+    data.content = appendLinkgridItems(data.content, renderedItems);
+
+    return data;
+  });
+}
+
+module.exports = {
+  registerFilter,
+}

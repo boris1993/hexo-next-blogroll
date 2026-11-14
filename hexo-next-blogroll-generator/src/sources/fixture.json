@@ -1,0 +1,20 @@
+[
+  {
+    "siteName": "Test blog",
+    "siteDescription": "Test blog description",
+    "siteUrl": "https://www.example.com",
+    "faviconUrl": "https://www.boris1993.com/images/favicon/favicon-32x32.png"
+  },
+  {
+    "siteName": "Test blog 2",
+    "siteDescription": "Test blog description",
+    "siteUrl": "http://www.example.com",
+    "faviconUrl": "https://www.boris1993.com/images/favicon/favicon-32x32.png"
+  },
+  {
+    "siteName": "Test blog 3",
+    "siteDescription": "Test blog description",
+    "siteUrl": "https://www.example.com",
+    "faviconUrl": "https://user:pass@www.boris1993.com/images/favicon/favicon-32x32.png"
+  }
+]

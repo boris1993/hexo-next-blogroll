@@ -1,0 +1,4 @@
+blogroll:
+  enable: false
+  serverURL: https://www.example.com
+  blogrollPage: friends

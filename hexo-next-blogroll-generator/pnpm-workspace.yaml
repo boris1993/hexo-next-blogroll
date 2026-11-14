@@ -1,0 +1,4 @@
+allowBuilds:
+  hexo-util: true
+overrides:
+  '@boris1993/hexo-next-blogroll-generator': link:.
