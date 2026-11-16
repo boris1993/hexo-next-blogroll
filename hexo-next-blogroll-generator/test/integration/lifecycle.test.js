@@ -20,6 +20,10 @@ const markdown = [
   'Manual Blog | https://manual.example/ | Manual link | https://manual.example/favicon.ico',
   '{% endlinkgrid %}',
   '',
+  '<!-- more -->',
+  '',
+  'Content after excerpt.',
+  '',
 ].join('\n');
 
 function createLink(siteName) {
@@ -117,7 +121,7 @@ test('refreshes cached links across builds without duplicate filters or entries'
     enable: true,
     serverURL: 'http://localhost:4000',
     blogrollPage: 'friends',
-    turnstileSiteKey: '1x00000000000000000000AA'
+    turnstileSiteKey: '1x00000000000000000000AA',
   });
 
   // record the baseline - number of plugins already registered
@@ -136,10 +140,22 @@ test('refreshes cached links across builds without duplicate filters or entries'
       source: 'friends/index.md',
     });
 
-    assert.ok(page.content.includes(name));
+    for (const field of ['content', 'excerpt']) {
+      assert.ok(page[field].includes(name), `${field} should contain the current generated link: ${name}`);
 
-    for (const other of versions.filter(value => value !== name)) {
-      assert.ok(!page.content.includes(other));
+      for (const other of versions.filter(value => value !== name)) {
+        assert.ok(!page[field].includes(other), `${field} should not contain a stale generated link: ${other}`);
+      }
+    }
+
+    assert.ok(
+      page.more.includes('Content after excerpt.'),
+      'more should contain the content after the excerpt separator');
+
+    for (const version of versions) {
+      assert.ok(
+        !page.more.includes(version),
+        'more should not contain links from before the excerpt separator');
     }
 
     assert.ok(page.content.includes('Manual Blog'));

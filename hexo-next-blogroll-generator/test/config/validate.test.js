@@ -10,7 +10,7 @@ test('can pass when config is valid', () => {
     enable: true,
     serverURL: 'https://www.example.com',
     blogrollPage: 'friends',
-    turnstileSiteKey: '1x00000000000000000000AA'
+    turnstileSiteKey: '1x00000000000000000000AA',
   };
   const actual = validateConfig(expected);
 
@@ -26,76 +26,44 @@ test('error when enabled but missing required params', () => {
 });
 
 test('error when blogroll page is invalid', () => {
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-      serverURL: 'ftp://www.example.com',
-      blogrollPage: 'friends',
-    });
-  });
+  const VALID_CONFIG = {
+    enable: true,
+    serverURL: 'https://www.example.com',
+    blogrollPage: 'friends',
+    turnstileSiteKey: '1x00000000000000000000AA',
+  };
 
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-      serverURL: 'javascript:alert(1)',
-      blogrollPage: 'friends',
-    });
-  });
+  const protocolError = 'serverURL can only be http or https';
+  const folderError = 'blogrollPage can only be a folder name, not a path';
+  const dotError =
+    'blogrollPage cannot be empty or current directory (.) or parent directory (..)';
 
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-      serverURL: 'https://www.example.com',
-      blogrollPage: '/friends',
-    });
-  });
+  const invalidCases = [
+    ['serverURL', 'ftp://www.example.com', protocolError],
+    ['serverURL', 'javascript:alert(1)', protocolError],
 
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-      serverURL: 'https://www.example.com',
-      blogrollPage: '/source/friends',
-    });
-  });
+    ['blogrollPage', '/friends', folderError],
+    ['blogrollPage', '/source/friends', folderError],
+    ['blogrollPage', '../friends', folderError],
+    ['blogrollPage', './friends', folderError],
+    ['blogrollPage', 'sources/friends', folderError],
 
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-      serverURL: 'https://www.example.com',
-      blogrollPage: '..',
-    });
-  });
+    ['blogrollPage', '.', dotError],
+    ['blogrollPage', '..', dotError],
+  ];
 
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-      serverURL: 'https://www.example.com',
-      blogrollPage: '../friends',
+  for (const [field, value, message] of invalidCases) {
+    test(`rejects ${field}: ${value}`, () => {
+      assert.throws(
+        () => validateConfig({
+          ...VALID_CONFIG,
+          [field]: value,
+        }),
+        {
+          name: 'TypeError',
+          message,
+        },
+      );
     });
-  });
-
-
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-      serverURL: 'https://www.example.com',
-      blogrollPage: '.',
-    });
-  });
-
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-      serverURL: 'https://www.example.com',
-      blogrollPage: './friends',
-    });
-  });
-
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-      serverURL: 'https://www.example.com',
-      blogrollPage: 'sources/friends',
-    });
-  });
+  }
 });

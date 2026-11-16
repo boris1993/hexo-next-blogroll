@@ -2,11 +2,19 @@
 'use strict';
 
 const path = require('node:path');
+const {parse: parseFrontMatter} = require('hexo-front-matter');
 const Util = require('@next-theme/utils');
 const resolveConfig = require('./src/config/config');
 const registerFilter = require('./src/injection/register-filter');
 const registerTag = require('./src/form/register-tag');
 const LinkSource = require('./src/sources/link-source');
+
+hexo.model('Page').schema.add({
+  _blogrollGenerated: {
+    type: Boolean,
+    default: false,
+  },
+});
 
 const util = new Util(hexo, __dirname);
 
@@ -37,7 +45,7 @@ hexo.extend.filter.register('theme_inject', (injects) => {
   defer
   onerror="window.blogrollCaptcha.failLoad()"
 ></script>
-      `
+      `,
     );
     unregisterFilter = registerFilter(hexo, currentConfig, new LinkSource());
   }
@@ -57,17 +65,18 @@ hexo.extend.filter.register('before_generate', async () => {
   for (const page of hexo.model('Page').toArray()) {
     const isBlogrollPage = page.source === blogrollPageSource;
     const containsForm = formTag.test(page._content);
+    const wasGenerated = page._blogrollGenerated === true;
 
-    if (!isBlogrollPage && !containsForm) {
+    if (!isBlogrollPage && !containsForm && !wasGenerated) {
       continue;
     }
 
+    const frontMatter = parseFrontMatter(page.raw);
     await page.update({
-      $unset: {
-        content: true,
-        excerpt: true,
-        more: true,
-      },
+      content: {$unset: true},
+      excerpt: Object.hasOwn(frontMatter, 'excerpt') ? frontMatter.excerpt : {$unset: true},
+      more: {$unset: true},
+      _blogrollGenerated: false,
     });
   }
 }, 5);

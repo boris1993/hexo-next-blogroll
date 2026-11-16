@@ -18,6 +18,7 @@ function registerFilter(hexo, config, linkSource) {
     const renderedItems = renderLinkgridItems(hexo, links);
 
     data.content = appendLinkgridItems(data.content, renderedItems);
+    data._blogrollGenerated = true;
     return data;
   }
 

@@ -1,13 +1,5 @@
 'use strict';
 
-function isLoopbackHostname(hostname) {
-  return (
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
-    hostname === '::1'
-  );
-}
-
 function normalizeBlogrollPage(value) {
   if (typeof value !== 'string') {
     throw new TypeError('blogrollPage must be a string');

@@ -6,9 +6,23 @@
   }
 
   const widgets = new Map();
+  let sdkLoadFailed = false;
+
+  function showLoadFailure() {
+    for (const form of document.querySelectorAll('[data-blogroll-form]')) {
+      const status = document.querySelector('[data-blogroll-turnstile-status]');
+      status.textContent = '验证码加载失败，请检查网络后刷新页面。';
+      status.hidden = false;
+      form.querySelector('[data-blogroll-submit]').disabled = true;
+    }
+  }
 
   function init() {
     if (!window.turnstile) {
+      if (sdkLoadFailed) {
+        showLoadFailure();
+      }
+
       return;
     }
 
@@ -116,17 +130,18 @@
       window.turnstile.reset(id);
     },
     failLoad() {
-      for (const status of document.querySelectorAll('[data-blogroll-turnstile-status]')) {
-        status.textContent = '验证码加载失败，请检查网络后刷新页面。';
-        status.hidden = false;
-      }
+      sdkLoadFailed = true;
+      showLoadFailure();
     },
   };
 
-  window.onBlogrollTurnstileLoad = init;
+  window.onBlogrollTurnstileLoad = () => {
+    sdkLoadFailed = false;
+    init();
+  };
   document.addEventListener('pjax:success', init);
 
   if (window.turnstile) {
-    window.turnstile.ready(init);
+    window.turnstile.ready(window.onBlogrollTurnstileLoad);
   }
 })();
