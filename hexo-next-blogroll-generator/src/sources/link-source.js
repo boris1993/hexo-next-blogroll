@@ -20,6 +20,4 @@ class LinkSource {
   }
 }
 
-module.exports = {
-  LinkSource
-}
+module.exports = LinkSource;

@@ -1,6 +1,6 @@
 'use strict';
 
-const {validateConfig} = require('./validate');
+const validateConfig = require('./validate');
 
 const DEFAULT = Object.freeze({
   enable: false,
@@ -19,7 +19,4 @@ function resolveConfig(rawConfig) {
   });
 }
 
-module.exports = {
-  DEFAULT,
-  resolveConfig,
-};
+module.exports = resolveConfig;

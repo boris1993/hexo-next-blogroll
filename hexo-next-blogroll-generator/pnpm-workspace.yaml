@@ -2,3 +2,7 @@ allowBuilds:
   hexo-util: true
 overrides:
   '@boris1993/hexo-next-blogroll-generator': link:.
+packageExtensions:
+  "hexo-theme-next@8.29.1":
+    dependencies:
+      css: "3.0.0"

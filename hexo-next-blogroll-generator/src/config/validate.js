@@ -75,6 +75,4 @@ function validateConfig(config) {
   return Object.freeze(normalizedConfig);
 }
 
-module.exports = {
-  validateConfig,
-};
+module.exports = validateConfig;

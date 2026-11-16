@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {resolveConfig} = require('../../src/config/config');
+const resolveConfig = require('../../src/config/config');
 
 test('can resolve config', () => {
   const expected = {

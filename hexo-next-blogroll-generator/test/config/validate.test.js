@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {validateConfig} = require('../../src/config/validate');
+const validateConfig = require('../../src/config/validate');
 
 test('can pass when config is valid', () => {
   const expected = {
