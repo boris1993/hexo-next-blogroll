@@ -32,6 +32,7 @@ hexo.extend.filter.register('theme_inject', () => {
 // - Markdown content updated
 // - the cache in the database is cleared after hexo clean
 // - called $unset on the content by a plugin
+// Priority 5 makes this hook registers between Hexo initialization (0) and rendering (10).
 hexo.extend.filter.register('before_generate', async () => {
   if (!currentConfig.enable) {
     return;
