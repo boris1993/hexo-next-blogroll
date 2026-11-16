@@ -1,9 +1,11 @@
 /* global hexo */
 'use strict';
 
+const path = require('node:path');
 const Util = require('@next-theme/utils');
 const resolveConfig = require('./src/config/config');
 const registerFilter = require('./src/injection/register-filter');
+const registerTag = require('./src/form/register-tag');
 const LinkSource = require('./src/sources/link-source');
 
 const util = new Util(hexo, __dirname);
@@ -11,8 +13,10 @@ const util = new Util(hexo, __dirname);
 let currentConfig = resolveConfig();
 let unregisterFilter;
 
-hexo.extend.filter.register('theme_inject', () => {
+hexo.extend.filter.register('theme_inject', (injects) => {
   currentConfig = resolveConfig(util.defaultConfigFile('blogroll', 'default.yml'));
+
+  registerTag(hexo, currentConfig);
 
   // Remove the already registered one.
   // When running `hexo generate --watch` or `hexo server`,
@@ -22,6 +26,19 @@ hexo.extend.filter.register('theme_inject', () => {
   unregisterFilter = undefined;
 
   if (currentConfig.enable) {
+    injects.style.push(path.join(__dirname, 'src/form/form.styl'));
+    injects.bodyEnd.raw(
+      'blogroll-form-client',
+      `
+<script>${util.getFileContent('src/form/client.js')};</script>
+<script
+  src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&amp;onload=onBlogrollTurnstileLoad"
+  async
+  defer
+  onerror="window.blogrollCaptcha.failLoad()"
+></script>
+      `
+    );
     unregisterFilter = registerFilter(hexo, currentConfig, new LinkSource());
   }
 });
@@ -34,13 +51,17 @@ hexo.extend.filter.register('theme_inject', () => {
 // - called $unset on the content by a plugin
 // Priority 5 makes this hook registers between Hexo initialization (0) and rendering (10).
 hexo.extend.filter.register('before_generate', async () => {
-  if (!currentConfig.enable) {
-    return;
-  }
+  const formTag = /\{%-?\s*blogroll_submit_form\b/;
+  const blogrollPageSource = currentConfig.enable ? `${currentConfig.blogrollPage}/index.md` : null;
 
-  const source = `${currentConfig.blogrollPage}/index.md`;
-  const page = hexo.model('Page').findOne({source});
-  if (page) {
+  for (const page of hexo.model('Page').toArray()) {
+    const isBlogrollPage = page.source === blogrollPageSource;
+    const containsForm = formTag.test(page._content);
+
+    if (!isBlogrollPage && !containsForm) {
+      continue;
+    }
+
     await page.update({
       $unset: {
         content: true,

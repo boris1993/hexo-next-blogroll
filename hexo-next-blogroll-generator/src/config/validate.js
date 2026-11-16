@@ -69,8 +69,13 @@ function validateConfig(config) {
     return Object.freeze(normalizedConfig);
   }
 
+  if (typeof config.turnstileSiteKey !== 'string' || config.turnstileSiteKey.trim().length === 0) {
+    throw new TypeError('turnstileSiteKey must be provided when blogroll plugin is enabled');
+  }
+
   normalizedConfig.serverURL = normalizeServerURL(config.serverURL);
   normalizedConfig.blogrollPage = normalizeBlogrollPage(config.blogrollPage);
+  normalizedConfig.turnstileSiteKey = config.turnstileSiteKey.trim();
 
   return Object.freeze(normalizedConfig);
 }

@@ -1,5 +1,7 @@
 'use strict';
 
+const {encodeAttribute} = require('../helpers');
+
 const RESERVED_LINKGRID_CHARACTERS = /[|\r\n]/;
 const LINKGRID_BLOCK = /({%\s*linkgrid\s*%})([\s\S]*?)({%\s*endlinkgrid\s*%})/i;
 
@@ -41,21 +43,13 @@ function readHttpsUrl(value, fieldName) {
   return url.toString();
 }
 
-function encodeLinkgridField(value) {
-  // Matching & < > " ' { }
-  // and replace them to the corresponding char code point
-  // eg: < => &#60;
-  // for preventing HTML injection and server-side template injection
-  return value.replace(/[&<>"'{}]/g, char => `&#${char.charCodeAt(0)};`);
-}
-
 function renderLinkgridItem(link) {
   return [
     readText(link.siteName, 'siteName'),
     readHttpsUrl(link.siteUrl, 'siteUrl'),
     readText(link.siteDescription, 'siteDescription'),
     readHttpsUrl(link.faviconUrl, 'faviconUrl'),
-  ].map(encodeLinkgridField).join(' | ');
+  ].map(encodeAttribute).join(' | ');
 }
 
 function renderLinkgridItems(hexo, links) {

@@ -10,6 +10,7 @@ test('can resolve config', () => {
     enable: true,
     serverURL: 'https://www.example.com',
     blogrollPage: 'friends',
+    turnstileSiteKey: '1x00000000000000000000AA'
   };
   const actual = resolveConfig(expected);
 

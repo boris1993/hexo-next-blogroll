@@ -117,6 +117,7 @@ test('refreshes cached links across builds without duplicate filters or entries'
     enable: true,
     serverURL: 'http://localhost:4000',
     blogrollPage: 'friends',
+    turnstileSiteKey: '1x00000000000000000000AA'
   });
 
   // record the baseline - number of plugins already registered
