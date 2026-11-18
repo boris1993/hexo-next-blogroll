@@ -1,5 +1,7 @@
 'use strict';
 
+const VALID_LANGUAGES = ['zh', 'en'];
+
 function normalizeBlogrollPage(value) {
   if (typeof value !== 'string') {
     throw new TypeError('blogrollPage must be a string');
@@ -65,9 +67,14 @@ function validateConfig(config) {
     throw new TypeError('turnstileSiteKey must be provided when blogroll plugin is enabled');
   }
 
+  if (!VALID_LANGUAGES.includes(config.lang)) {
+    throw new TypeError('lang must be zh or en');
+  }
+
   normalizedConfig.serverURL = normalizeServerURL(config.serverURL);
   normalizedConfig.blogrollPage = normalizeBlogrollPage(config.blogrollPage);
   normalizedConfig.turnstileSiteKey = config.turnstileSiteKey.trim();
+  normalizedConfig.lang = config.lang ?? 'zh';
 
   return Object.freeze(normalizedConfig);
 }

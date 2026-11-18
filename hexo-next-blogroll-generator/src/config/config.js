@@ -4,6 +4,7 @@ const validateConfig = require('./validate');
 
 const DEFAULT = Object.freeze({
   enable: false,
+  lang: 'zh',
 });
 
 function resolveConfig(rawConfig) {

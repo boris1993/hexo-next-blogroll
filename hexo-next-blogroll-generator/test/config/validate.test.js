@@ -11,6 +11,7 @@ test('can pass when config is valid', () => {
     serverURL: 'https://www.example.com',
     blogrollPage: 'friends',
     turnstileSiteKey: '1x00000000000000000000AA',
+    lang: 'zh',
   };
   const actual = validateConfig(expected);
 
@@ -31,6 +32,7 @@ test('error when blogroll page is invalid', () => {
     serverURL: 'https://www.example.com',
     blogrollPage: 'friends',
     turnstileSiteKey: '1x00000000000000000000AA',
+    lang: 'zh',
   };
 
   const protocolError = 'serverURL can only be http or https';
