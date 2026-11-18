@@ -1,0 +1,25 @@
+{
+  "name": "@boris1993/hexo-next-blogroll-generator-root",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "docs"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.21.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "^22.23.4 || ^24.22.1 || ^26.13.0",
+      "onFail": "error"
+    }
+  },
+  "packageManager": "pnpm@12.21.0"
+}

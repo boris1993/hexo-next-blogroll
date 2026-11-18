@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {renderLinkgridItems, appendLinkgridItems} = require('../../src/injection/render-linkgrid-items');
+const {renderLinkgridItems} = require('../../src/injection/render-linkgrid-items');
 
 function createHexo() {
   const warnings = [];
@@ -119,67 +119,16 @@ test('skips links with invalid, non-HTTPS, or credentialed URLs', () => {
   assert.match(warnings[2], /siteUrl cannot contain username or password$/);
 });
 
-test('appends rendered items while preserving existing linkgrid items and surrounding content', () => {
-  const content = [
-    'Content before.',
-    '{% linkgrid %}',
-    'Existing Blog | https://existing.example/ | Existing description | https://existing.example/favicon.ico',
-    '{% endlinkgrid %}',
-    'Content after.',
-  ].join('\n');
-  const renderedItems = 'New Blog | https://new.example/ | New description | https://new.example/favicon.ico';
+test('escapes a leading NexT comment marker without changing URL percent escapes', () => {
+  const {hexo, warnings} = createHexo();
 
   assert.equal(
-    appendLinkgridItems(content, renderedItems),
-    [
-      'Content before.',
-      '{% linkgrid %}',
-      'Existing Blog | https://existing.example/ | Existing description | https://existing.example/favicon.ico',
-      renderedItems,
-      '{% endlinkgrid %}',
-      'Content after.',
-    ].join('\n'),
+    renderLinkgridItems(hexo, [createLink({
+      siteName: '%Percent Blog',
+      siteUrl: 'https://example.com/100%25',
+      siteDescription: '100% independent',
+    })]),
+    '&#37;Percent Blog | https://example.com/100%25 | 100% independent | https://example.com/favicon.ico',
   );
-});
-
-test('appends to an empty linkgrid block and normalizes tag casing and whitespace', () => {
-  assert.equal(
-    appendLinkgridItems(
-      'Before\n{%   LINKGRID   %}\n\n{%   endlinkgrid   %}\nAfter',
-      'New Blog | https://new.example/ | Description | https://new.example/favicon.ico',
-    ),
-    [
-      'Before',
-      '{%   LINKGRID   %}',
-      'New Blog | https://new.example/ | Description | https://new.example/favicon.ico',
-      '{%   endlinkgrid   %}',
-      'After',
-    ].join('\n'),
-  );
-});
-
-test('does not add blank lines when either existing or generated items are empty', () => {
-  assert.equal(
-    appendLinkgridItems('{% linkgrid %}\nExisting item\n{% endlinkgrid %}', ''),
-    '{% linkgrid %}\nExisting item\n{% endlinkgrid %}',
-  );
-  assert.equal(
-    appendLinkgridItems('{% linkgrid %}\n{% endlinkgrid %}', 'Generated item'),
-    '{% linkgrid %}\nGenerated item\n{% endlinkgrid %}',
-  );
-  assert.equal(
-    appendLinkgridItems('{% linkgrid %}\n{% endlinkgrid %}', ''),
-    '{% linkgrid %}\n\n{% endlinkgrid %}',
-  );
-});
-
-test('throws when page content is not a string or has no linkgrid block', () => {
-  assert.throws(() => appendLinkgridItems(null, ''), {
-    name: 'TypeError',
-    message: 'Page content must be a string',
-  });
-  assert.throws(() => appendLinkgridItems('No linkgrid here', ''), {
-    name: 'Error',
-    message: 'Couldn\'t find {% linkgrid %} block on the page',
-  });
+  assert.deepEqual(warnings, []);
 });

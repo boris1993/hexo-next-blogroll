@@ -3,7 +3,6 @@
 const {encodeAttribute} = require('../helpers');
 
 const RESERVED_LINKGRID_CHARACTERS = /[|\r\n]/;
-const LINKGRID_BLOCK = /({%\s*linkgrid\s*%})([\s\S]*?)({%\s*endlinkgrid\s*%})/i;
 
 function readText(value, fieldName) {
   if (typeof value !== 'string') {
@@ -44,12 +43,15 @@ function readHttpsUrl(value, fieldName) {
 }
 
 function renderLinkgridItem(link) {
-  return [
+  const item = [
     readText(link.siteName, 'siteName'),
     readHttpsUrl(link.siteUrl, 'siteUrl'),
     readText(link.siteDescription, 'siteDescription'),
     readHttpsUrl(link.faviconUrl, 'faviconUrl'),
   ].map(encodeAttribute).join(' | ');
+
+  // NexT treats lines beginning with "%" as comments.
+  return item.replace(/^%/, '&#37;');
 }
 
 function renderLinkgridItems(hexo, links) {
@@ -69,34 +71,6 @@ function renderLinkgridItems(hexo, links) {
     .join('\n');
 }
 
-function appendLinkgridItems(content, renderedItems) {
-  if (typeof content !== 'string') {
-    throw new TypeError('Page content must be a string');
-  }
-
-  const match = content.match(LINKGRID_BLOCK);
-  if (!match) {
-    throw new Error('Couldn\'t find {% linkgrid %} block on the page');
-  }
-
-  const [currentLinkgridBlock, openingTag, currentBody, closingTag] = match;
-  const existingItems = currentBody.trim();
-  const generatedItems = renderedItems.trim();
-
-  const nextBody = [existingItems, generatedItems].filter(Boolean).join('\n');
-  const newLinkgridBlock = `${openingTag}\n${nextBody}\n${closingTag}`;
-
-  return content.replace(
-    currentLinkgridBlock,
-    // Returning the newLinkgridBlock in an empty function
-    // for letting the replace function use the replacer as-is.
-    // Because the replacer $& means "what was matched", and replacer $$ means $.
-    // In this case, the "$&" and "$$" in the content can be kept as-is (though not really possible).
-    () => newLinkgridBlock
-  );
-}
-
 module.exports = {
   renderLinkgridItems,
-  appendLinkgridItems,
 };
