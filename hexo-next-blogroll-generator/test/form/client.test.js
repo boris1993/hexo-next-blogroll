@@ -146,12 +146,16 @@ test('keeps SDK load failures localized across PJAX without repeated requests', 
   dom.window.eval(client);
   const script = dom.window.document.querySelector(sdkSelector);
   script.dispatchEvent(new dom.window.Event('error'));
+  assert.equal(
+    dom.window.document.querySelector('[data-blogroll-turnstile-status]').textContent,
+    require('../../src/i18n/en.json').captcha.loadFailed,
+  );
 
-  for (const lang of ['en', 'zh-hant']) {
+  for (const lang of ['zh-hans', 'zh-hant', 'en']) {
     navigate(dom, markup(lang));
     const form = dom.window.document.querySelector('form');
     const status = form.querySelector('[data-blogroll-turnstile-status]');
-    assert.equal(status.textContent, JSON.parse(form.dataset.blogrollI18n).captchaLoadFailed);
+    assert.equal(status.textContent, require('../../src/i18n/' + lang + '.json').captcha.loadFailed, lang);
     assert.equal(status.hidden, false);
     assert.equal(form.querySelector('button').disabled, true);
     assert.equal(dom.window.document.querySelectorAll(sdkSelector).length, 1);

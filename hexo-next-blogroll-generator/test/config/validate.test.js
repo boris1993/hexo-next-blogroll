@@ -5,67 +5,52 @@ const assert = require('node:assert/strict');
 
 const validateConfig = require('../../src/config/validate');
 
-test('can pass when config is valid', () => {
-  const expected = {
-    enable: true,
-    serverURL: 'https://www.example.com',
-    blogrollPage: 'friends',
-    turnstileSiteKey: '1x00000000000000000000AA',
-    lang: 'zh-hans',
-  };
-  const actual = validateConfig(expected);
+const VALID_CONFIG = {
+  enable: true,
+  serverURL: 'https://www.example.com',
+  blogrollPage: 'friends',
+  turnstileSiteKey: '1x00000000000000000000AA',
+  lang: 'zh-hans',
+};
 
-  assert.deepEqual(actual, expected);
+test('accepts a complete enabled configuration', () => {
+  assert.deepEqual(validateConfig(VALID_CONFIG), VALID_CONFIG);
 });
 
-test('error when enabled but missing required params', () => {
-  assert.throws(() => {
-    validateConfig({
-      enable: true,
-    });
+for (const [field, message] of [
+  ['serverURL', 'serverURL must be provided when blogroll plugin is enabled'],
+  ['blogrollPage', 'blogrollPage must be a string'],
+  ['turnstileSiteKey', 'turnstileSiteKey must be provided when blogroll plugin is enabled'],
+  ['lang', 'accepted languages are zh-hans, zh-hant, en'],
+]) {
+  test('rejects enabled configuration without ' + field, () => {
+    const config = {...VALID_CONFIG};
+    delete config[field];
+
+    assert.throws(() => validateConfig(config), {name: 'TypeError', message});
   });
-});
+}
 
-test('error when blogroll page is invalid', () => {
-  const VALID_CONFIG = {
-    enable: true,
-    serverURL: 'https://www.example.com',
-    blogrollPage: 'friends',
-    turnstileSiteKey: '1x00000000000000000000AA',
-    lang: 'zh-hans',
-  };
+const protocolError = 'serverURL can only be http or https';
+const folderError = 'blogrollPage can only be a folder name, not a path';
+const dotError =
+  'blogrollPage cannot be empty or current directory (.) or parent directory (..)';
 
-  const protocolError = 'serverURL can only be http or https';
-  const folderError = 'blogrollPage can only be a folder name, not a path';
-  const dotError =
-    'blogrollPage cannot be empty or current directory (.) or parent directory (..)';
-
-  const invalidCases = [
-    ['serverURL', 'ftp://www.example.com', protocolError],
-    ['serverURL', 'javascript:alert(1)', protocolError],
-
-    ['blogrollPage', '/friends', folderError],
-    ['blogrollPage', '/source/friends', folderError],
-    ['blogrollPage', '../friends', folderError],
-    ['blogrollPage', './friends', folderError],
-    ['blogrollPage', 'sources/friends', folderError],
-
-    ['blogrollPage', '.', dotError],
-    ['blogrollPage', '..', dotError],
-  ];
-
-  for (const [field, value, message] of invalidCases) {
-    test(`rejects ${field}: ${value}`, () => {
-      assert.throws(
-        () => validateConfig({
-          ...VALID_CONFIG,
-          [field]: value,
-        }),
-        {
-          name: 'TypeError',
-          message,
-        },
-      );
-    });
-  }
-});
+for (const [field, value, message] of [
+  ['serverURL', 'ftp://www.example.com', protocolError],
+  ['serverURL', 'javascript:alert(1)', protocolError],
+  ['blogrollPage', '/friends', folderError],
+  ['blogrollPage', '/source/friends', folderError],
+  ['blogrollPage', '../friends', folderError],
+  ['blogrollPage', './friends', folderError],
+  ['blogrollPage', 'sources/friends', folderError],
+  ['blogrollPage', '.', dotError],
+  ['blogrollPage', '..', dotError],
+]) {
+  test(`rejects ${field}: ${value}`, () => {
+    assert.throws(
+      () => validateConfig({...VALID_CONFIG, [field]: value}),
+      {name: 'TypeError', message},
+    );
+  });
+}

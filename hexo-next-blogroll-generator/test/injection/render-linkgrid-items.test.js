@@ -33,7 +33,12 @@ test('renders linkgrid items with trimmed text and normalized URLs', () => {
   const {hexo} = createHexo();
 
   assert.equal(
-    renderLinkgridItems(hexo, [createLink()]),
+    renderLinkgridItems(hexo, [createLink({
+      siteName: '  Example Blog  ',
+      siteUrl: '  https://EXAMPLE.com:443  ',
+      siteDescription: '  A blog about examples  ',
+      faviconUrl: '  https://example.com:443/favicon.ico  ',
+    })]),
     'Example Blog | https://example.com/ | A blog about examples | https://example.com/favicon.ico',
   );
 });

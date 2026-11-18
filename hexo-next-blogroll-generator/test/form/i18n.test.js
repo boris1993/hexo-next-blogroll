@@ -124,25 +124,3 @@ for (const [lang, {text, widget}] of Object.entries(locales)) {
     ]);
   });
 }
-
-test('reads the current language after an SDK failure and PJAX navigation', t => {
-  const dom = new JSDOM('', {runScripts: 'outside-only'});
-  t.after(() => dom.window.close());
-
-  dom.window.eval(client);
-  dom.window.blogrollCaptcha.failLoad();
-
-  for (const [lang, {text}] of Object.entries(locales)) {
-    dom.window.document.body.innerHTML = renderForm({...config, lang});
-    dom.window.document.dispatchEvent(
-      new dom.window.Event('pjax:success'),
-    );
-
-    const status = dom.window.document.querySelector(
-      '[data-blogroll-turnstile-status]',
-    );
-
-    assert.equal(status.textContent, text.captcha.loadFailed, lang);
-    assert.equal(status.hidden, false, lang);
-  }
-});
