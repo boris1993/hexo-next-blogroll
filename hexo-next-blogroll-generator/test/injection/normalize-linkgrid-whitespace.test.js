@@ -14,6 +14,38 @@ test('leaves ordinary linkgrid source unchanged', () => {
   assert.equal(normalizeLinkgridWhitespace(input), input);
 });
 
+for (const name of ['linkgrid', 'lg']) {
+  test('normalizes ' + name + ' with quoted arguments and whitespace controls', () => {
+    const opening = '{%- ' + name + ' "/images/a-b c.gif" "::" "#" -%}';
+    const closing = '{%- end' + name + ' -%}';
+    assert.equal(
+      normalizeLinkgridWhitespace('Before \n' + opening + '\nItem\n' + closing + '\n After'),
+      'Before{% ' + name + ' "/images/a-b c.gif" "::" "#" %}Item{% end' + name + ' %}After',
+    );
+  });
+
+  test('handles overlapping whitespace controls in an empty ' + name + ' block', () => {
+    assert.equal(
+      normalizeLinkgridWhitespace('{%-' + name + '-%}\n \t\n{%-end' + name + '-%}'),
+      '{%' + name + '%}{%end' + name + '%}',
+    );
+  });
+}
+
+test('normalizes mixed and nested aliases without losing source offsets', () => {
+  assert.equal(
+    normalizeLinkgridWhitespace('{%- linkgrid /img.gif , -%}\n{%- lg /img.gif "::" -%}\nItem\n{%- endlg -%}\n{%- endlinkgrid -%}'),
+    '{% linkgrid /img.gif , %}{% lg /img.gif "::" %}Item{% endlg %}{% endlinkgrid %}',
+  );
+});
+
+test('preserves mismatched alias pairs for the framework error', () => {
+  for (const content of [
+    '{%- linkgrid -%}\nItem\n{%- endlg -%}',
+    '{%- lg -%}\nItem\n{%- endlinkgrid -%}',
+  ]) assert.equal(normalizeLinkgridWhitespace(content), content);
+});
+
 test('leaves unrelated whitespace-controlled tags unchanged', () => {
   const input = '{%- set example = "value" -%}\n{% linkgrid %}\n' + item + '\n{% endlinkgrid %}';
   assert.equal(normalizeLinkgridWhitespace(input), input);
@@ -45,10 +77,10 @@ test('applies inner whitespace control while preserving outer whitespace', () =>
   );
 });
 
-test('normalizes only the first active linkgrid', () => {
+test('normalizes all active linkgrid blocks', () => {
   assert.equal(
     normalizeLinkgridWhitespace(controlledGrid + '\n\n' + controlledGrid),
-    normalizedGrid + controlledGrid,
+    normalizedGrid + normalizedGrid,
   );
 });
 
@@ -98,3 +130,20 @@ for (const [name, wrap] of literalExamples) {
     assert.equal(normalizeLinkgridWhitespace(example), example);
   });
 }
+
+
+test('normalizes controlled blocks after an ordinary block', () => {
+  const ordinary = '{% linkgrid %}\n' + item + '\n{% endlinkgrid %}';
+  assert.equal(
+    normalizeLinkgridWhitespace(ordinary + '\n\n' + controlledGrid),
+    ordinary + normalizedGrid,
+  );
+});
+
+test('leaves ordinary blocks unchanged between controlled blocks', () => {
+  const ordinary = '{% linkgrid %}\n' + item + '\n{% endlinkgrid %}';
+  assert.equal(
+    normalizeLinkgridWhitespace(controlledGrid + '\n\n' + ordinary + '\n\n' + controlledGrid),
+    normalizedGrid + ordinary + normalizedGrid,
+  );
+});

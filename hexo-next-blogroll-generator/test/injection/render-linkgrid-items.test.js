@@ -99,8 +99,8 @@ test('skips links with missing, empty, or reserved text fields', () => {
   assert.equal(warnings.length, links.length);
   assert.match(warnings[0], /siteName must be a string$/);
   assert.match(warnings[1], /Value for field siteDescription cannot be empty$/);
-  assert.match(warnings[2], /siteName cannot contain vertical bar or line break$/);
-  assert.match(warnings[3], /siteDescription cannot contain vertical bar or line break$/);
+  assert.match(warnings[2], /Linkgrid fields conflict with delimiter/);
+  assert.match(warnings[3], /siteDescription cannot contain line break$/);
   assert.match(warnings[4], /Error processing blogroll link for undefined, cause: Cannot read properties of null/);
 });
 
@@ -118,6 +118,86 @@ test('skips links with invalid, non-HTTPS, or credentialed URLs', () => {
   assert.match(warnings[1], /faviconUrl only accepts HTTPS URL$/);
   assert.match(warnings[2], /siteUrl cannot contain username or password$/);
 });
+
+
+
+test('uses the selected delimiter and permits ordinary vertical bars', () => {
+  const {hexo, warnings} = createHexo();
+  assert.equal(
+    renderLinkgridItems(hexo, [createLink({siteName: 'Name | detail'})], {delimiter: ','}),
+    'Name | detail , https://example.com/ , A blog about examples , https://example.com/favicon.ico',
+  );
+  assert.deepEqual(warnings, []);
+});
+
+test('supports multi-character delimiters and literal dollar signs', () => {
+  const {hexo} = createHexo();
+  assert.equal(
+    renderLinkgridItems(hexo, [createLink({siteName: 'Cost $$ $&'})], {delimiter: '::'}),
+    'Cost $$ $&#38; :: https://example.com/ :: A blog about examples :: https://example.com/favicon.ico',
+  );
+});
+
+for (const [label, delimiter, invalid] of [
+  ['text collision', ',', {siteName: 'Name, extra'}],
+  ['URL collision', ':', {siteName: 'Name'}],
+  ['normalized URL collision', '%', {siteUrl: 'https://example.com/中文'}],
+  ['IPv6 URL collision', '::', {siteUrl: 'https://[::1]/'}],
+  ['escaped entity collision', ';', {siteName: 'Name & detail'}],
+  ['comment entity collision', ';', {siteName: '%Name'}],
+  ['separator boundary collision', 'a a', {siteName: 'Site a'}],
+]) {
+  test('warns and skips records with a ' + label, () => {
+    const {hexo, warnings} = createHexo();
+    assert.equal(renderLinkgridItems(hexo, [createLink(invalid)], {delimiter}), '');
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /Linkgrid fields conflict with delimiter/);
+  });
+}
+
+test('keeps valid records after a delimiter conflict', () => {
+  const {hexo, warnings} = createHexo();
+  const result = renderLinkgridItems(hexo, [
+    createLink({siteName: 'Invalid, Name'}),
+    createLink({siteName: 'Valid Name'}),
+  ], {delimiter: ','});
+  assert.equal(
+    result,
+    'Valid Name , https://example.com/ , A blog about examples , https://example.com/favicon.ico',
+  );
+  assert.equal(warnings.length, 1);
+});
+
+test('protects the actual comment marker after escaping', () => {
+  const {hexo, warnings} = createHexo();
+  assert.equal(
+    renderLinkgridItems(hexo, [createLink({siteName: '#Blog'})], {delimiter: ',', comment: '#'}),
+    '&#35;Blog , https://example.com/ , A blog about examples , https://example.com/favicon.ico',
+  );
+  assert.deepEqual(warnings, []);
+});
+
+test('does not treat a multi-character or empty comment as a single-character marker', () => {
+  const {hexo, warnings} = createHexo();
+  for (const comment of ['##', '']) {
+    assert.ok(renderLinkgridItems(hexo, [createLink({siteName: '##Blog'})], {comment}).startsWith('##Blog | '));
+  }
+  assert.deepEqual(warnings, []);
+});
+
+test('does not protect the default comment character when a different comment is selected', () => {
+  const {hexo} = createHexo();
+  assert.ok(renderLinkgridItems(hexo, [createLink({siteName: '%Blog'})], {comment: '#'}).startsWith('%Blog | '));
+});
+
+for (const siteName of ['&Blog', '<b>Blog</b>']) {
+  test('warns when escaped siteName cannot avoid an ampersand comment: ' + siteName, () => {
+    const {hexo, warnings} = createHexo();
+    assert.equal(renderLinkgridItems(hexo, [createLink({siteName})], {comment: '&'}), '');
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /cannot be protected/);
+  });
+}
 
 test('escapes a leading NexT comment marker without changing URL percent escapes', () => {
   const {hexo, warnings} = createHexo();

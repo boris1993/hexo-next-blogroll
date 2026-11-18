@@ -6,6 +6,7 @@ const {parse: parseFrontMatter} = require('hexo-front-matter');
 const Util = require('@next-theme/utils');
 const resolveConfig = require('./src/config/config');
 const registerFilter = require('./src/injection/register-filter');
+const registerGeneratorTag = require('./src/injection/register-tag');
 const registerTag = require('./src/form/register-tag');
 const LinkSource = require('./src/sources/link-source');
 
@@ -25,6 +26,7 @@ hexo.extend.filter.register('theme_inject', (injects) => {
   currentConfig = resolveConfig(util.defaultConfigFile('blogroll', 'default.yml'));
 
   registerTag(hexo, currentConfig);
+  registerGeneratorTag(hexo);
 
   // Remove the already registered one.
   // When running `hexo generate --watch` or `hexo server`,

@@ -1,31 +1,39 @@
 'use strict';
 
-const findLinkgridBlock = require('./find-linkgrid-block');
+const scanLinkgrids = require('./scan-linkgrids');
 
 function normalizeLinkgridWhitespace(content) {
   if (typeof content !== 'string') {
     throw new TypeError('Page content must be a string');
   }
-
-  // Ordinary pages need no source parsing.
   if (!content.includes('{%-') && !content.includes('-%}')) return content;
 
-  const block = findLinkgridBlock(content);
-  if (!block) return content;
+  const edits = [];
+  for (const grid of scanLinkgrids(content).grids) {
+    if (!grid.closing || grid.error) continue;
+    for (const tag of [grid.opening, grid.closing]) {
+      const trimLeft = tag.text.startsWith('{%-');
+      const trimRight = tag.text.endsWith('-%}');
+      if (!trimLeft && !trimRight) continue;
 
-  const {start, end, openingTag, body, closingTag} = block;
-  if (!openingTag.includes('-') && !closingTag.includes('-')) return content;
+      const before = content.slice(0, tag.start);
+      const after = content.slice(tag.end);
+      edits.push({
+        start: trimLeft ? before.trimEnd().length : tag.start,
+        end: trimRight ? content.length - after.trimStart().length : tag.end,
+        text: tag.text.replace(/^\{%-/, '{%').replace(/-%\}$/, '%}'),
+      });
+    }
+  }
 
-  // Keep this workaround isolated from HTML injection: Hexo misreads a leading "-".
-  const opening = openingTag.replace(/^\{%-/, '{%').replace(/-%\}$/, '%}');
-  const closing = closingTag.replace(/^\{%-/, '{%').replace(/-%\}$/, '%}');
-  const prefix = openingTag.startsWith('{%-') ? content.slice(0, start).trimEnd() : content.slice(0, start);
-  const suffix = closingTag.endsWith('-%}') ? content.slice(end).trimStart() : content.slice(end);
-  let normalizedBody = body;
-  if (openingTag.endsWith('-%}')) normalizedBody = normalizedBody.trimStart();
-  if (closingTag.startsWith('{%-')) normalizedBody = normalizedBody.trimEnd();
-
-  return prefix + opening + normalizedBody + closing + suffix;
+  // Adjacent controls may consume the same whitespace; emit each tag once.
+  let result = '';
+  let cursor = 0;
+  for (const edit of edits.sort((left, right) => left.start - right.start)) {
+    result += content.slice(cursor, Math.max(cursor, edit.start)) + edit.text;
+    cursor = Math.max(cursor, edit.end);
+  }
+  return result + content.slice(cursor);
 }
 
 module.exports = normalizeLinkgridWhitespace;

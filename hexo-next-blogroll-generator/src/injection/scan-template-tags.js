@@ -1,7 +1,7 @@
 'use strict';
 
 const CONTENT_TOKEN = /<!--|\{#|\{\{|\{%|<code\b[^>]*>|^[ \t]{0,3}(?<fence>`{3,}|~{3,})[^\r\n]*(?:\r?\n|$)|(?<codeSpan>`+)/gim;
-const BLOCK_TAG = /^\{%-?\s*(linkgrid|endlinkgrid|raw|verbatim)\s*-?%\}$/i;
+const RAW_TAG = /^\{%-?\s*(raw|verbatim)\s*-?%\}$/i;
 
 function afterDelimiter(content, start, delimiter) {
   const end = content.indexOf(delimiter, start);
@@ -63,9 +63,9 @@ function afterFence(content, start, fence) {
   return closing.exec(content) ? closing.lastIndex : content.length;
 }
 
-function findLinkgridBlock(content) {
+function* scanTemplateTags(content) {
+  if (typeof content !== 'string') throw new TypeError('Page content must be a string');
   const tokens = new RegExp(CONTENT_TOKEN.source, CONTENT_TOKEN.flags);
-  let opening;
   let match;
 
   while ((match = tokens.exec(content))) {
@@ -81,7 +81,7 @@ function findLinkgridBlock(content) {
     } else if (match[0].startsWith('<')) {
       const closing = /<\/code\s*>/gi;
       closing.lastIndex = end;
-      if (closing.exec(content)) tokens.lastIndex = closing.lastIndex;
+      tokens.lastIndex = closing.exec(content) ? closing.lastIndex : content.length;
     } else if (match.groups.fence) {
       const fence = match.groups.fence;
       const openingEnd = start + match[0].indexOf(fence) + fence.length;
@@ -96,28 +96,11 @@ function findLinkgridBlock(content) {
     } else {
       const tagEnd = afterTemplate(content, end, '%}');
       const text = content.slice(start, tagEnd);
-      const tag = text.match(BLOCK_TAG);
-      tokens.lastIndex = tagEnd;
-      if (!tag) continue;
-
-      const name = tag[1].toLowerCase();
-      if (name === 'raw' || name === 'verbatim') {
-        tokens.lastIndex = afterRawBlock(content, tagEnd, name);
-      } else if (name === 'linkgrid' && !opening) {
-        opening = {start, end: tagEnd, text};
-      } else if (name === 'endlinkgrid' && opening) {
-        return {
-          start: opening.start,
-          end: tagEnd,
-          openingTag: opening.text,
-          body: content.slice(opening.end, start),
-          closingTag: text,
-        };
-      }
+      const raw = text.match(RAW_TAG);
+      tokens.lastIndex = raw ? afterRawBlock(content, tagEnd, raw[1].toLowerCase()) : tagEnd;
+      if (!raw) yield {start, end: tagEnd, text};
     }
   }
-
-  return null;
 }
 
-module.exports = findLinkgridBlock;
+module.exports = scanTemplateTags;
