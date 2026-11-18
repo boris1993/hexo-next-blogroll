@@ -235,6 +235,76 @@ const enabledConfig = {
   turnstileSiteKey: '1x00000000000000000000AA',
 };
 
+function rendersFor(mock, source) {
+  return mock.mock.calls.filter(call => call.arguments[1]?.source === source).length;
+}
+
+for (const [label, config] of [
+  ['the configured manual page', enabledConfig],
+  ['an ordinary non-target page', {...enabledConfig, blogrollPage: 'other'}],
+]) {
+  test('keeps cached content for ' + label + ' without plugin tags', async t => {
+    const sourceMock = t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => []);
+    const sourceMarkdown = parameterMarkdown(grid([manualItem]));
+    const {hexo, sourceFile} = await createSite(t, config, sourceMarkdown);
+    const render = t.mock.method(hexo.post, 'render');
+
+    await hexo.load();
+    assert.equal(rendersFor(render, 'friends/index.md'), 1);
+    const content = hexo.model('Page').findOne({source: 'friends/index.md'}).content;
+
+    await hexo.load();
+
+    assert.equal(rendersFor(render, 'friends/index.md'), 1);
+    assert.equal(hexo.model('Page').findOne({source: 'friends/index.md'}).content, content);
+    assert.equal(sourceMock.mock.callCount(), 0);
+    assert.equal(await fs.readFile(sourceFile, 'utf8'), sourceMarkdown);
+  });
+}
+
+test('refreshes form-only pages and applies language and disable changes after restart', async t => {
+  const sourceMock = t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => []);
+  const sourceMarkdown = '---\ntitle: Friends\n---\n{% blogroll_submit_form %}';
+  const site = await createSite(t, enabledConfig, sourceMarkdown);
+  const render = t.mock.method(site.hexo.post, 'render');
+  const formLanguage = hexo => {
+    const page = hexo.model('Page').findOne({source: 'friends/index.md'});
+    const dom = new JSDOM(page.content);
+    t.after(() => dom.window.close());
+    return dom.window.document.querySelector('form')?.lang;
+  };
+
+  await site.hexo.load();
+  assert.equal(formLanguage(site.hexo), 'zh-hans');
+  await site.hexo.load();
+  assert.equal(rendersFor(render, 'friends/index.md'), 2);
+
+  const english = await site.restart({...enabledConfig, lang: 'en'});
+  await english.load();
+  assert.equal(formLanguage(english), 'en');
+
+  const disabled = await site.restart({enable: false});
+  await disabled.load();
+  assert.equal(formLanguage(disabled), undefined);
+  assert.equal(sourceMock.mock.callCount(), 0);
+  assert.equal(await fs.readFile(site.sourceFile, 'utf8'), sourceMarkdown);
+});
+
+test('does not statically inject the Turnstile SDK into ordinary page HTML', async t => {
+  const {text: consume} = require('node:stream/consumers');
+  const {hexo} = await createSite(t, enabledConfig, '---\ntitle: Friends\n---\nManual page.');
+  await hexo.load();
+  const html = await consume(hexo.route.get('friends/index.html'));
+  const dom = new JSDOM(html);
+  t.after(() => dom.window.close());
+
+  assert.equal(
+    dom.window.document.querySelector('script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]'),
+    null,
+  );
+  assert.ok(html.includes('window.blogrollCaptcha'));
+});
+
 test('preserves an authored excerpt while refreshing generated content', async t => {
   let name = 'Generated A';
   t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => [createLink(name)]);
@@ -607,6 +677,7 @@ test('keeps generated links after the excerpt separator in the more field', asyn
 test('stops fetching and clears generated content when the marker is removed', async t => {
   const sourceMock = t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => [createLink('Generated Blog')]);
   const {hexo, sourceFile} = await createSite(t, enabledConfig);
+  const render = t.mock.method(hexo.post, 'render');
 
   await hexo.load();
   assert.equal(sourceMock.mock.callCount(), 1);
@@ -622,6 +693,9 @@ test('stops fetching and clears generated content when the marker is removed', a
   assert.ok(!page.excerpt.includes('Generated Blog'));
   assert.equal(page._blogrollGenerated, false);
   assert.equal(await fs.readFile(sourceFile, 'utf8'), withoutMarker);
+  await hexo.load();
+  assert.equal(rendersFor(render, 'friends/index.md'), 2);
+  assert.equal(sourceMock.mock.callCount(), 1);
 });
 
 function parameterGrid(name, args, rows, controlled = false) {

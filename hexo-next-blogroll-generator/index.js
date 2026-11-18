@@ -9,6 +9,7 @@ const registerFilter = require('./src/injection/register-filter');
 const registerGeneratorTag = require('./src/injection/register-tag');
 const registerTag = require('./src/form/register-tag');
 const LinkSource = require('./src/sources/link-source');
+const scanTemplateTags = require('./src/injection/scan-template-tags');
 
 hexo.model('Page').schema.add({
   _blogrollGenerated: {
@@ -41,12 +42,6 @@ hexo.extend.filter.register('theme_inject', (injects) => {
       'blogroll-form-client',
       `
 <script>${util.getFileContent('src/form/client.js')};</script>
-<script
-  src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&amp;onload=onBlogrollTurnstileLoad"
-  async
-  defer
-  onerror="window.blogrollCaptcha.failLoad()"
-></script>
       `,
     );
     unregisterFilter = registerFilter(hexo, currentConfig, new LinkSource());
@@ -61,17 +56,26 @@ hexo.extend.filter.register('theme_inject', (injects) => {
 // - called $unset on the content by a plugin
 // Priority 5 makes this hook registers between Hexo initialization (0) and rendering (10).
 hexo.extend.filter.register('before_generate', async () => {
-  const formTag = /\{%-?\s*blogroll_submit_form\b/;
+  const formTag = /^\{%-?\s*blogroll_submit_form\b/;
+  const generatorTag = /^\{%[ \t]*generate_linkgrid[ \t]*%\}$/;
   const blogrollPageSource = currentConfig.enable ? `${currentConfig.blogrollPage}/index.md` : null;
 
   for (const page of hexo.model('Page').toArray()) {
     const isBlogrollPage = page.source === blogrollPageSource;
-    const containsForm = formTag.test(page._content);
-    const wasGenerated = page._blogrollGenerated === true;
+    const content = page._content ?? '';
+    let needsRefresh = page._blogrollGenerated === true;
 
-    if (!isBlogrollPage && !containsForm && !wasGenerated) {
-      continue;
+    // Skip source scanning for pages without either plugin tag.
+    if (!needsRefresh && (content.includes('blogroll_submit_form') ||
+        (isBlogrollPage && content.includes('generate_linkgrid')))) {
+      for (const tag of scanTemplateTags(content)) {
+        if (formTag.test(tag.text) || (isBlogrollPage && generatorTag.test(tag.text))) {
+          needsRefresh = true;
+          break;
+        }
+      }
     }
+    if (!needsRefresh) continue;
 
     const frontMatter = parseFrontMatter(page.raw);
     await page.update({

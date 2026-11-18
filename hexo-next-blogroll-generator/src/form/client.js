@@ -7,6 +7,7 @@
 
   const widgets = new Map();
   let sdkLoadFailed = false;
+  let sdkLoading = false;
 
   function getMessages(form) {
     return JSON.parse(form.dataset.blogrollI18n);
@@ -22,10 +23,24 @@
     }
   }
 
+  function loadSDK() {
+    if (sdkLoading || sdkLoadFailed) return;
+    sdkLoading = true;
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onBlogrollTurnstileLoad';
+    script.async = true;
+    script.defer = true;
+    script.addEventListener('error', () => window.blogrollCaptcha.failLoad(), {once: true});
+    document.head.appendChild(script);
+  }
+
   function init() {
-    if (!window.turnstile) {
+    if (!window.turnstile || sdkLoading) {
+      if (!document.querySelector('[data-blogroll-form]')) return;
       if (sdkLoadFailed) {
         showLoadFailure();
+      } else {
+        loadSDK();
       }
 
       return;
@@ -152,18 +167,23 @@
       window.turnstile.reset(id);
     },
     failLoad() {
+      sdkLoading = false;
       sdkLoadFailed = true;
       showLoadFailure();
     },
   };
 
   window.onBlogrollTurnstileLoad = () => {
+    sdkLoading = false;
     sdkLoadFailed = false;
     init();
   };
   document.addEventListener('pjax:success', init);
 
   if (window.turnstile) {
+    sdkLoading = true;
     window.turnstile.ready(window.onBlogrollTurnstileLoad);
+  } else {
+    init();
   }
 })();
