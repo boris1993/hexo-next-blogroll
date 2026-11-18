@@ -35,6 +35,13 @@
     "hexo-front-matter": "^5.0.0",
     "hexo-i18n": "^2.0.0"
   },
+  "devDependencies": {
+    "@types/hexo": "^7.0.0",
+    "hexo": ">=5",
+    "hexo-renderer-marked": "^7.0.1",
+    "hexo-theme-next": "^8.29.1",
+    "jsdom": "^31.0.1"
+  },
   "peerDependencies": {
     "hexo": ">=5"
   },
@@ -45,12 +52,5 @@
       "onFail": "download"
     }
   },
-  "packageManager": "pnpm@12.18.0",
-  "devDependencies": {
-    "@types/hexo": "^7.0.0",
-    "hexo": ">=5",
-    "hexo-renderer-marked": "^7.0.1",
-    "hexo-theme-next": "^8.29.1",
-    "jsdom": "^31.0.1"
-  }
+  "packageManager": "pnpm@12.18.0"
 }
