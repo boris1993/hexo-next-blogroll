@@ -1,0 +1,20 @@
+{
+  "form": {
+    "title": "友链申请",
+    "submit": "提交申请",
+    "siteName": "网站名称",
+    "siteDescription": "网站简介",
+    "siteUrl": "网站地址",
+    "faviconUrl": "Favicon 地址",
+    "enableJavaScript": "提交友链申请需要 JavaScript 支持。请在浏览器中启用 JavaScript，然后刷新页面。"
+  },
+  "captcha": {
+    "loading": "正在加载验证组件。",
+    "loadFailed": "验证码加载失败，请检查网络后刷新页面。",
+    "initFailed": "验证码初始化失败，请刷新页面。"
+  },
+  "logs": {
+    "turnstileError": "[blogroll] Turnstile 错误：%s",
+    "turnstileInitFailed": "Turnstile 初始化失败。"
+  }
+}

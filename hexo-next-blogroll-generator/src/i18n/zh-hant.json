@@ -1,0 +1,20 @@
+{
+  "form": {
+    "title": "友鏈申請",
+    "submit": "提交申請",
+    "siteName": "網站名稱",
+    "siteDescription": "網站簡介",
+    "siteUrl": "網站網址",
+    "faviconUrl": "Favicon 網址",
+    "enableJavaScript": "提交友鏈申請需要 JavaScript 支援。請在瀏覽器中啟用 JavaScript，然後重新整理頁面。"
+  },
+  "captcha": {
+    "loading": "正在載入驗證元件。",
+    "loadFailed": "驗證碼載入失敗，請檢查網路連線後重新整理頁面。",
+    "initFailed": "驗證碼初始化失敗，請重新整理頁面。"
+  },
+  "logs": {
+    "turnstileError": "[blogroll] Turnstile 錯誤：%s",
+    "turnstileInitFailed": "Turnstile 初始化失敗。"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "form": {
+    "title": "Submit your site",
+    "submit": "Submit application",
+    "siteName": "Site name",
+    "siteDescription": "Site description",
+    "siteUrl": "Site URL",
+    "faviconUrl": "Favicon URL",
+    "enableJavaScript": "Submitting your site requires JavaScript. Please enable it in your browser and refresh the page."
+  },
+  "captcha": {
+    "loading": "Loading verification widget.",
+    "loadFailed": "Verification failed to load. Check your network connection and refresh the page.",
+    "initFailed": "Verification failed to initialize. Please refresh the page."
+  },
+  "logs": {
+    "turnstileError": "[blogroll] Turnstile error: %s",
+    "turnstileInitFailed": "Failed to initialize Turnstile."
+  }
+}
