@@ -1,34 +1,45 @@
 'use strict';
 
+const createTranslator = require('../i18n');
 const {encodeAttribute} = require('../helpers');
 
-function renderForm({serverURL, turnstileSiteKey}) {
+function renderForm({serverURL, lang, turnstileSiteKey}) {
+  const t = createTranslator(lang);
+  const clientMessages = {
+    captchaLoadFailed: t('captcha.loadFailed'),
+    captchaInitFailed: t('captcha.initFailed'),
+    // Preserve the placeholder for browser console formatting.
+    turnstileError: t('logs.turnstileError', '%s'),
+    turnstileInitFailed: t('logs.turnstileInitFailed'),
+  };
   const normalizedServerURL = encodeAttribute(serverURL);
 
   return `
-<form class="blogroll-form"
-      aria-label="友链申请"
-      data-blogroll-form
-      data-server-url="${normalizedServerURL}"
+<form data-blogroll-form
+      class="blogroll-form"
       method="post"
+      lang="${encodeAttribute(lang)}"
+      data-server-url="${normalizedServerURL}"
+      data-blogroll-i18n="${encodeAttribute(JSON.stringify(clientMessages))}"
+      aria-label="${encodeAttribute(t('form.title'))}"
 >
-    <h2>友链申请</h2>
+    <h2>${encodeAttribute(t('form.title'))}</h2>
     <div class="blogroll-form__fields">
         <p class="blogroll-form__field">
             <label>
-                <span>网站名称</span>
+                <span>${encodeAttribute(t('form.siteName'))}</span>
                 <input type="text" name="siteName" required>
             </label>
         </p>
         <p class="blogroll-form__field">
             <label>
-                <span>网站简介</span>
+                <span>${encodeAttribute(t('form.siteDescription'))}</span>
                 <input type="text" name="siteDescription" required>
             </label>
         </p>
         <p class="blogroll-form__field">
             <label>
-                <span>网站地址</span>
+                <span>${encodeAttribute(t('form.siteUrl'))}</span>
                 <input type="url"
                        name="siteUrl"
                        placeholder="https://example.com/"
@@ -37,7 +48,7 @@ function renderForm({serverURL, turnstileSiteKey}) {
         </p>
         <p class="blogroll-form__field">
             <label>
-                <span>Favicon 地址</span>
+                <span>${encodeAttribute(t('form.faviconUrl'))}</span>
                 <input type="url"
                        name="faviconUrl"
                        placeholder="https://example.com/favicon.ico"
@@ -49,15 +60,15 @@ function renderForm({serverURL, turnstileSiteKey}) {
     <div class="blogroll-form__actions">
         <div class="blogroll-form__captcha">
             <div data-blogroll-turnstile data-sitekey="${encodeAttribute(turnstileSiteKey)}"></div>
-            <p data-blogroll-turnstile-status role="status" aria-live="polite">正在加载验证组件。</p>
+            <p data-blogroll-turnstile-status role="status" aria-live="polite">${encodeAttribute(t('captcha.loading'))}</p>
         </div>
 
-        <button type="submit" data-blogroll-submit disabled>提交申请</button>
+        <button type="submit" data-blogroll-submit disabled>${encodeAttribute(t('form.submit'))}</button>
     </div>
 
     <p data-blogroll-status role="status" aria-live="polite"></p>
     <noscript>
-        <p>请启用 JavaScript 后提交友链申请。</p>
+        <p>${encodeAttribute(t('form.enableJavaScript'))}</p>
     </noscript>
 </form>
   `;

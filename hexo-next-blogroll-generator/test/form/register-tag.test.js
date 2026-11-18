@@ -14,6 +14,7 @@ const ENABLED_CONFIG = {
   enable: true,
   serverURL: 'https://api.example.com',
   turnstileSiteKey: '1x00000000000000000000AA',
+  lang: 'zh-hans'
 };
 
 function createHexo(config = ENABLED_CONFIG) {

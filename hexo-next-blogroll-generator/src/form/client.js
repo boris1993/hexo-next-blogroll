@@ -8,10 +8,15 @@
   const widgets = new Map();
   let sdkLoadFailed = false;
 
+  function getMessages(form) {
+    return JSON.parse(form.dataset.blogrollI18n);
+  }
+
   function showLoadFailure() {
     for (const form of document.querySelectorAll('[data-blogroll-form]')) {
-      const status = document.querySelector('[data-blogroll-turnstile-status]');
-      status.textContent = '验证码加载失败，请检查网络后刷新页面。';
+      const messages = getMessages(form);
+      const status = form.querySelector('[data-blogroll-turnstile-status]');
+      status.textContent = messages.captchaLoadFailed;
       status.hidden = false;
       form.querySelector('[data-blogroll-submit]').disabled = true;
     }
@@ -41,6 +46,7 @@
 
       const container = form.querySelector('[data-blogroll-turnstile]');
       const status = form.querySelector('[data-blogroll-turnstile-status]');
+      const messages = getMessages(form);
 
       const submitButton = form.querySelector('[data-blogroll-submit]');
       const inputs = [
@@ -68,10 +74,26 @@
       };
 
       try {
+        let turnstileLang;
+        switch (form.lang) {
+          case 'zh-hans':
+            turnstileLang = 'zh-cn';
+            break;
+          case 'zh-hant':
+            turnstileLang = 'zh-tw';
+            break;
+          case 'en':
+            turnstileLang = 'en';
+            break;
+          default:
+            turnstileLang = 'en';
+        }
+
         const id = window.turnstile.render(container, {
           sitekey: container.dataset.sitekey,
           action: 'blogroll_submit',
           size: 'normal',
+          language: turnstileLang,
           'response-field-name': 'turnstileToken',
           retry: 'auto',
           'retry-interval': 8000,
@@ -87,7 +109,7 @@
 
           'error-callback': code => {
             invalidateCaptcha();
-            console.warn('[blogroll] Turnstile error:', code);
+            console.warn(messages.turnstileError, code);
             return true;
           },
         });
@@ -104,8 +126,8 @@
 
         status.hidden = true;
       } catch (error) {
-        show('验证码初始化失败，请刷新页面。');
-        console.error('Failed to initialize Turnstile', error);
+        show(messages.captchaInitFailed);
+        console.error(messages.turnstileInitFailed, error);
       }
     }
   }

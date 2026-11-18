@@ -1,6 +1,6 @@
 'use strict';
 
-const VALID_LANGUAGES = ['zh', 'en'];
+const VALID_LANGUAGES = ['zh-hans', 'zh-hant', 'en'];
 
 function normalizeBlogrollPage(value) {
   if (typeof value !== 'string') {
@@ -68,13 +68,13 @@ function validateConfig(config) {
   }
 
   if (!VALID_LANGUAGES.includes(config.lang)) {
-    throw new TypeError('lang must be zh or en');
+    throw new TypeError(`accepted languages are ${VALID_LANGUAGES.join(', ')}`);
   }
 
   normalizedConfig.serverURL = normalizeServerURL(config.serverURL);
   normalizedConfig.blogrollPage = normalizeBlogrollPage(config.blogrollPage);
   normalizedConfig.turnstileSiteKey = config.turnstileSiteKey.trim();
-  normalizedConfig.lang = config.lang ?? 'zh';
+  normalizedConfig.lang = config.lang;
 
   return Object.freeze(normalizedConfig);
 }

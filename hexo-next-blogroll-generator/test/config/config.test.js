@@ -11,7 +11,7 @@ test('can resolve config', () => {
     serverURL: 'https://www.example.com',
     blogrollPage: 'friends',
     turnstileSiteKey: '1x00000000000000000000AA',
-    lang: 'zh',
+    lang: 'zh-hans',
   };
   const actual = resolveConfig(expected);
 

@@ -20,6 +20,7 @@ function registerTag(hexo, config) {
 
       return renderForm({
         serverURL: config.serverURL,
+        lang: config.lang,
         turnstileSiteKey: config.turnstileSiteKey,
       });
     } :
