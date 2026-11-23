@@ -3,8 +3,8 @@
 ## Description
 
 This is a Hexo plugin targeted to Hexo theme NexT. The project contains 2 components in the `packages` folder:
-- server: a backend service providing versioned APIs (start from `/v1`) for
-  - submitting blog link exchange request (submitted links will be stored in a relational database (currently supported are MySQL and Postgres while keeping the ability to support more databases like D1 or MongoDB));
+- server: a backend service providing versioned APIs (start from `v1`) for
+  - submitting blog link exchange request (submitted links will be stored in a relational database);
   - fetching approved links;
   - admin APIs for approving / deleting blog exchange requests with an admin panel;
 - plugin:
@@ -12,14 +12,169 @@ This is a Hexo plugin targeted to Hexo theme NexT. The project contains 2 compon
   - providing a customized tag `{% generate_linkgrid %}`, site owner can add it between the `{% linkgrid %}...{% endlinkgrid %}` or `{% lg %}...{% endlg %}` block for indicating where the generated blogroll links should be inserted at;
   - fetching the approved blogroll links
 
+By design, there should be only one site fetching from server, and should be only one person using the admin panel,
+and no high concurrency required. Don't make it over-complicated.
+
+## Project documents
+
+- Read [PLANS.md](PLANS.md) when planning a milestone or checking its expected outcome.
+- Read [APIS.md](APIS.md) for API definitions.
+- Read [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for database schemas.
+- Consult [TASKS.md](TASKS.md) when picking up feature work. Update it when implementation status changes.
+
 ## Design
 
 ### plugin
 
-- Targeted for [Hexo theme NexT](https://github.com/next-theme/hexo-theme-next) only
-- Vanilla JavaScript, no framework allowed
+This plugin is targeted for [Hexo theme NexT](https://github.com/next-theme/hexo-theme-next) only, coded with vanilla JavaScript, no framework allowed.
+
+It provides a form in the specified blogroll page, allowing the visitors submit their site for exchange.
+The plugin providing a customized tag `{% blogroll_submit_form %}` for indicating where the form should be injected.
+Only one form can be injected in the page, throw error if duplicated.
+The form must be in the page specified by `blogrollPage`, otherwise ignored.
+The form collects the site's name, description, URL, and favicon, and protected by CloudFlare Turnstile.
+Site name and description only accepts a single line text up to 20 characters. Line breaks are not allowed.
+Site URL and favicon shouldn't contain username and password, only accepts HTTPS URL.
+Block the submission if any of the site-related field contains the linkgrid delimiter (check with the default delimiter if not detected).
+Notify the user about the submission result with an user-friendly message in an alert.
+Clear the form when successful. Reset the Turnstile both when succeeded or error.
+
+It is also providing a customized tag `{% generate_linkgrid %}`,
+which can be placed in the `{% linkgrid %}...{% endlinkgrid %}` or `{% lg %}...{% endlg %}` block for indicating where the generated blogroll links should be inserted at.
+Only one tag is allowed in the page even when multiple linkgrid blocks exist.
+Placing the tag outside the block is acceptable. This is a known misuse that can easily be noticed and fixed.
+Each link will be rendered into a `Site name | Site URL | Site description | Site favicon` line.
+Links generated should only be inserted to the designated location. Existing links in the page shouldn't be touched.
+The tag can be placed anywhere, but only the one in the `blogrollPage` specified page will be processed.
+Only perform the link generation when the plugin is enabled and the tag is inserted.
+When generating, fetch only once and replace the tag with generation result in memory, leave the source file untouched.
+Should always fetch from the remote API when generating even when `hexo clean` is not called or the blogroll page source code has no change.
+The generator should fail when failed to fetch from server.
+The remote API is protected by a shared secret. The secret should be injected dynamically (GitHub Actions secret, environment variable, etc.) during build phase.
+During the development phase, `fixture.json` can be used as a mocked data source.
+
+Site links to be generated will be fetched from the API provided by the `server` package.
+
+Site owner can provide the configurations under section `blogroll` in `_config.next.yml`.
+Default configuration located in `packages/plugin/default.yml`.
+Description of each configuration item:
+- enable: boolean indicating if the plugin is enabled, default false
+- serverURL: base URL of the server side API, e.g. `https://www.example.com`;
+  accepts HTTPS URL optionally with port (allow HTTP only for local development);
+  trailing slash is accepted and will be removed automatically;
+  non-root path, credentials, query params and fragments are not allowed;
+  required when enabled with no default value
+- blogrollPage: Name of the folder containing the targeted Hexo page,
+  e.g. `friends` matches `source/friends` and will look for `source/friends/index.md`,
+  required when enabled with no default value
+- turnstileSiteKey: Cloudflare Turnstile Site Key, required when enabled with no default value
+- lang: Display language of the form, default `zh-hans`, accepted are `zh-hans`, `zh-hant`, `en`
 
 ### server
+
+The server package contains the implementation of the backend service which will work together with the plugin.
+
+It will provide the following versioned APIs:
+- `POST /api/v1/submit`: receives the blog submitted by the form. Should at least perform the following checks:
+  - CloudFlare Turnstile Site Verify with the secret key configured against the Turnstile token in the request
+  - Site name, description, URL, favicon are not empty
+  - Site name and description only accepts a single line text up to 20 characters.
+  - Site URL and favicon is a valid HTTPS URL without credentials (only validate statically, DO NOT TRY TO ACCESS for preventing SSRF)
+  - Should perform basic checks first (Turnstile token, site name, description, URL, favicon are not empty) and fail fast
+  - Return HTTP 400 Bad Request when there are line breaks in any of 4 site-related fields
+  - Before inserting to database, the record should be normalized
+    - Trim the leading and trailing spaces
+    - URLs must begin with `https://`
+    - Validate URL with Node.js WHATWG, use the `url.href` as the final result
+    - Turn scheme and domain in URL lower-case
+    - Keep the path as the site might be multilingual (`https://example.com/zh` for example)
+  - Return HTTP 409 Conflict when attempting to insert a duplicated record (even when the existing record is pending delete)
+- `GET /api/v1/sites`: returns the approved and not deleted links.
+  - Should return an empty array when no eligible record found
+  - Links should be cached for reducing database operations
+  - Links returned should be ordered by ID ascending
+  - This API should be protected by a shared secret, secret is passed as a bearer token in the `Authorization` header
+  - Strictly check the shared secret before returning anything
+  - This API should be throttled (by the backend service itself, or leverage the deployment platform)
+  - When cache should be invalidated, strictly invalidates cache before calling webhooks
+- `POST /api/v1/register`: admin API for registering the admin user.
+  - Only available when there's no user in the database, otherwise return HTTP 404 as disguise
+  - Password must be hashed with a recommended and up-to-date algorithm like argon2id
+- `POST /api/v1/login`: admin API for logging in.
+  - Once the user is logged in, this API should return a session or cookie for maintaining the user's login state
+  - Should support username + password (and with TOTP / recovery code if enabled) and login with Passkeys
+  - Invalidates and re-generate the recovery code once used, and ask the admin user check the new one in the settings page
+  - User's login state can expire automatically in 30 minutes, and can be extended on any admin API call
+- `POST /api/v1/logout`: admin API for logging out and destroying the current session.
+- `PATCH /api/admin/v1/site/approve/{ID}`: admin API for approving a site.
+- `POST /api/admin/v1/site/approve`: admin API for approving sites in bulk.
+- `DELETE /api/admin/v1/site/{ID}`: admin API for deleting a site.
+- `DELETE /api/admin/v1/site`: admin API for deleting sites in bulk.
+- `PATCH /api/admin/v1/site/restore/{ID}`: admin API for restoring a deleted site.
+- `PATCH /api/admin/v1/site/restore`: admin API for restoring deleted sites in bulk.
+- `POST /api/admin/v1/deploy`: admin API for manually triggering a deployment.
+- `GET /api/admin/v1/sites?status={all,approved,pending,deleted}&page=1&limit=10`: admin API for listing all sites with filter and pagination.
+
+There are only 3 states for each blog link exchange request: approved, pending, deleted (also means rejected).
+
+Execute bulk operations in an atomic database operation.
+For bulk or single database operation, rollback when error occurred, and display a user-friendly error message explaining the reason why.
+When the list of approved links changed, strictly confirms the transaction submitted successfully,
+then invalidating the cache, finally ask for triggering webhook.
+
+On the first time startup, the admin panel should ask for the initial username & password combination for the admin user.
+The admin register page should only appear when there's no user in the database, otherwise redirect to the login page.
+This can also be used as a way to recover access when the admin forgot the credentials - ask the user delete the user from database to trigger the admin user initialization.
+Delete the registered TOTP, recovery code, Passkeys and revoke all sessions when there's no user found in database.
+The login page should redirect the user to the main page when the current session is still valid, otherwise shows the login form.
+By design, there should be only one user in the database, which is the admin.
+
+There should be 2 pages in the admin panel, one is the link management, another one is the settings page.
+In the link management page, admin can view links stored in the database. Links should be displayed in a table with pagination.
+Admin can do fuzzy search, can filter by the state (all, pending review, approved, deleted).
+In the settings page, admin can update the password, setup or remove TOTP and Passkeys, and can manage the webhooks.
+A recovery code should be generated when TOTP is enabled and stored as plain text in database.
+Admin can view and re-generate the recovery code in the settings page.
+
+The table for storing the links should at least contain the following fields:
+- ID as the auto incremental primary key
+- Site name in text
+- Site description in text
+- Site URL in text (or URL format if supported), and should be unique (DB level constraint) and case-sensitive
+- Site favicon in text (or URL format if supported), should be case-sensitive
+- Is approved in boolean, false by default
+- Deleted at in timestamp when deleted, null by default
+
+Auditing is not needed.
+
+Server should support calling external webhooks asynchronously.
+And there should be a page in the admin panel for managing the webhooks, and a database table for them.
+In the webhook settings section in the admin panel, should allow admin toggle if webhook is enabled.
+When enabled, notify user in the admin panel when there's no webhook added.
+Admin panel should ask if a deployment can be triggered with a toast when the list of approved links changed.
+Should notify the admin if the call is successful with a toast.
+When the webhook call failed, keep the previous changes untouched, notify the error with a toast and prompt for retry.
+There should be a button allowing the admin user manually trigger a deployment.
+Triggering deployment manually requires a valid session.
+
+Blogroll submissions should be soft-deleted, and hard-delete after 30 days.
+In the admin page, there should be a Trash Bin-like section allowing the site owner revert any non-expired deletions.
+Only remove the `deleted_at` when restoring, keep the approved status untouched.
+
+Server should be able to support various databases (MySQL and PostgreSQL must be supported in the current phase) with pluggable approach,
+and should be able to determine the database driver upon startup.
+Database connection details can be provided by a connection string
+or by environment variables (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_SCHEMA`, etc., prefixed by database type like `MYSQL` or `PG`).
+Throw error when the database connection details has conflict (for example, providing `MYSQL_HOST` with `PG_DB_USER`).
+Database connection should be pooled if possible.
+Database should support migration, and should perform migrate upon startup when the applied migration is not up-to-date.
+
+Server should be able to be deployed on various platforms, including self-hosted Docker, Vercel, and CloudFlare Worker.
+Can build wrapper if needed. For example:
+- `server/core` contains the core implementation
+- `server/vercel` contains the Vercel wrapper
+- `server/cloudflare` for Cloudflare Worker with external database
+- `server/cloudflare-d1` for Cloudflare Worker with D1 database binding
 
 ## Testing
 
@@ -27,7 +182,9 @@ This is a Hexo plugin targeted to Hexo theme NexT. The project contains 2 compon
 - Name files `*.test.js` and place them in the matching feature directory under `test/`
 - Use jsdom for browser behavior and `test/integration/lifecycle.test.js` for Hexo and NexT generation behavior
 - Add focused regression cases for behavior changes
-- Minimal test coverage is 80%
+- Tests should cover at least 80% of the branches
+- Tests should be scoped (e.g. `plugin:test`, `server:test`)
+- Design tests based on situations that might occur in real life, don't over-design, don't over-protect
 - If lifecycle tests report `Cannot find module 'css'`, check whether the workspace install supplies NexT 8.29.1 with its undeclared `css` dependency
 - For a manual rendering check, install the local plugin in a Hexo site using NexT. Set `enable: true`, `blogrollPage`, `serverURL`, and `turnstileSiteKey` under `blogroll` in `_config.next.yml`. From the site root, run `pnpm exec hexo generate --bail` to generate pages or `pnpm exec hexo server` to preview the site. [Hexo commands](https://hexo.io/docs/commands.html)
 
@@ -47,10 +204,11 @@ This is a Hexo plugin targeted to Hexo theme NexT. The project contains 2 compon
 - Use functional patterns when possible
 - Keep plugin modules in CommonJS (`require`, `module.exports`)
 - Kebab-case for filenames, camelCase for identifiers, SCREAMING_SNAKE_CASE for constants
-- Update `en`, `zh-hans`, and `zh-hant` together when adding a translation key.
+- Update `en`, `zh-hans`, and `zh-hant` together when adding a translation key
+- Prioritize reusing functions available in the Hexo framework and the NexT theme, as well as mature libraries that are still under active development; implement your own code only when absolutely necessary
 
 ## Commits and Pull Requests
 
-- Use semantic commit messaage
+- Use semantic commit message
 - Keep changes focused
-- In the pull request, explain the behavior change, report the checks you ran, link any related issue, and include screenshots when the rendered form or link grid changes visually
+- In the pull request, explain the behavior change, report the checks you ran, link any related issue, and include screenshots when the rendered form or linkgrid changes visually
