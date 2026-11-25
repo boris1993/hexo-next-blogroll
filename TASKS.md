@@ -1,0 +1,119 @@
+# Project Tasks
+
+Track implementation and review against the seven milestones in [PLANS.md](PLANS.md).
+Follow the design in [AGENTS.md](AGENTS.md).
+The contracts cover [HTTP behavior](APIS.md) and [storage](DATABASE_SCHEMA.md).
+
+## Current state
+
+- [x] Define the v1 API and database contracts.
+- [x] Render the localized submission form with Turnstile and handle NexT PJAX navigation. [Form code](packages/plugin/src/form/)
+- [x] Insert fixture-backed links at the marker in `linkgrid` and `lg` while preserving manual entries. [Link source](packages/plugin/src/sources/link-source.js)
+- [x] Validate plugin configuration and cover rendering and regeneration in the [Hexo lifecycle tests](packages/plugin/test/integration/lifecycle.test.js).
+
+The server package has yet to be created.
+The form's submit handler currently stops at `preventDefault()`, and the generator reads a local fixture.
+The first available assignments are milestone 1 for `server_fullstack` and the stubbed client work in milestone 3 for `hexo_plugin`.
+
+## Ownership and handoff
+
+- `server_fullstack` owns `packages/server/`, including its database adapters, APIs, admin UI, deployment adapters and tests.
+  Verify database changes against MySQL and PostgreSQL.
+- `hexo_plugin` owns `packages/plugin/`, including form translations, jsdom tests and Hexo lifecycle tests.
+- `reviewer` reviews each milestone's actual diff and test evidence in read-only mode as soon as they are available.
+  Report the file location, triggering condition and impact for each finding, and identify any acceptance check that remains unverified.
+- The main agent coordinates shared workspace files, resolves contract questions, integrates the packages and updates this checklist.
+  Implementation owners hand off the changed files, checks run and outstanding issues.
+
+## 1. Start the service with persistent storage
+
+- [ ] `server_fullstack` Create the server package and its scoped test command.
+  Select MySQL or PostgreSQL from the connection settings and fail startup on conflicting values.
+- [ ] `server_fullstack` Implement the [schema and startup migrations](DATABASE_SCHEMA.md#startup-and-migrations).
+  Start twice on each database and verify that rows and migration history survive the restart.
+  Exercise migration failure, uniqueness of normalized site URLs and paths that differ only in case.
+- [ ] `reviewer` Check startup failure handling and compare the constraint and migration test results from both databases.
+
+## 2. Accept submissions and serve approved links
+
+Requires the working storage layer from milestone 1. Both public routes follow the [submission and generation contract](APIS.md#submission-and-generation).
+
+- [ ] `server_fullstack` Implement `POST /api/v1/submit` with local validation, URL normalization and Turnstile Siteverify.
+  Verify a pending row on success, no write on verification failure and a conflict for a duplicate URL even in the trash.
+- [ ] `server_fullstack` Implement the cached, throttled `GET /api/v1/sites`.
+  Require the build bearer secret on every request and return live approved sites in ascending ID order.
+  Return an empty array when none qualify.
+  Hand both running routes to `hexo_plugin` for integration.
+- [ ] `reviewer` Compare both routes to the wire contract and check that an invalid bearer token cannot read a warmed cache.
+
+## 3. Connect the NexT form and generator
+
+The two client tasks can start with stubbed responses. The live integration check depends on milestone 2.
+
+- [ ] `hexo_plugin` Wire the [form client](packages/plugin/src/form/client.js) to the submission route.
+  Use jsdom to test the active delimiter and its default pipe fallback.
+  Exercise success, duplicate submission and network failure. Update all three form translations together.
+  Check the localized alert, field clearing only on success and Turnstile reset after each attempt.
+- [ ] `hexo_plugin` Connect the link source to the approved-list route using the secret supplied at build time.
+  Generate twice with different responses and unchanged source, and verify one fetch per eligible build and none for ineligible builds.
+  Cover both tag aliases, an empty list, failed requests, unsuccessful HTTP responses, invalid JSON and a non-array root.
+- [ ] `hexo_plugin` Exercise both clients against the milestone 2 service with a submitted site and a seeded approved site.
+  Verify the published HTML preserves manual links, the source Markdown is unchanged and the build secret is absent from browser assets.
+- [ ] `reviewer` Check the real request and response shapes, credential handling and incremental-build evidence against the two public endpoints.
+
+## 4. Give the owner access to the admin panel
+
+Build on milestone 1 storage and the [account and sign-in contracts](APIS.md#admin-registration-and-sign-in).
+
+- [ ] `server_fullstack` Serve the React and RSuite panel with its APIs on one origin.
+  Implement first registration, page redirects, password-manager-compatible login, logout and the 30-minute sliding session.
+  Verify that a second registration returns `404` and that changing the password keeps only the initiating session.
+- [ ] `server_fullstack` Implement TOTP enrollment and removal, recovery-code viewing and rotation, and passkey enrollment, login and removal.
+  Verify that only a current valid TOTP code disables TOTP and that recovery login points the owner to the replacement code.
+  Delete the admin row in a test database and verify that registration reopens, old credentials lose access and the blogroll survives.
+- [ ] `server_fullstack` Add theme and language selection on registration, login and the main admin pages.
+  Verify the light default, browser language detection with English fallback, all three supported languages and persistence after reload.
+- [ ] `reviewer` Trace first registration, account recovery and authentication through the UI, HTTP responses and database state.
+  Check expiry and revocation using two sessions.
+
+## 5. Moderate sites and recover deletions
+
+Requires the public list from milestone 2 and authenticated admin access from milestone 4.
+
+- [ ] `server_fullstack` Implement the [paginated management list](APIS.md#site-management) and trash view.
+  Apply search and status before counting and paging. The default list excludes trash.
+  Show the retained approval state in the trash and distinguish an empty list from a failed load.
+  Clear selection when the search, status filter or page changes.
+  Verify that selecting all affects only the current page.
+- [ ] `server_fullstack` Connect single and atomic bulk approval, soft deletion and restoration to the panel.
+  Verify idempotent approvals, rollback on a missing ID, restoration to the original state and hard deletion after 30 days.
+  Invalidate the cache after a committed change to the published list.
+- [ ] `reviewer` Check filtering and pagination with mixed states and trace a moderation change through a warmed cache.
+  Verify that a repeated approval or a rolled-back batch leaves the published list and its revision intact.
+
+## 6. Trigger deployment from the panel
+
+Requires admin settings from milestone 4 and the published-list change result from milestone 5.
+
+- [ ] `server_fullstack` Implement [webhook settings and deployment](APIS.md#deployment-webhooks), including the global switch and manual trigger.
+  When enabled with zero targets, show the warning and disable dispatch.
+- [ ] `server_fullstack` Connect moderation to the confirmation toast after cache invalidation.
+  Keep confirmation and retry prompts visible until acted on or dismissed.
+  Report failed targets and their errors, preserve moderation changes and retry all currently configured targets.
+- [ ] `reviewer` Check that dismissing the prompt sends no request and manual dispatch requires an admin session.
+  Review a partial failure and a retry after editing the targets, including a previously successful target that remains configured.
+
+## 7. Verify the complete flow on deployment targets
+
+Packaging requires the completed admin panel and APIs. The end-to-end check also requires the integrated plugin from milestone 3.
+
+- [ ] `server_fullstack` Package the admin UI and APIs together for Docker, Vercel and Cloudflare Workers with an external database.
+  Exercise migrations, cache visibility and scheduled trash cleanup on the applicable runtimes.
+  The D1 adapter is a separate follow-up.
+- [ ] `hexo_plugin` Run the NexT flow against the packaged service.
+  Submit through the form, approve in the panel and run `pnpm exec hexo generate --bail` from the site root.
+  Delete, generate, restore and generate again without cleaning. Verify that only the generated link disappears and returns.
+- [ ] `reviewer` Compare the platform checks and generated output to milestone 7 and identify any untested target or flow.
+
+Run `pnpm --dir packages/plugin test` for plugin changes and the server package's scoped tests once available.
+The main agent runs `pnpm test` for the integrated change and checks the 80% branch coverage target.

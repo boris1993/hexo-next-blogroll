@@ -17,10 +17,29 @@ and no high concurrency required. Don't make it over-complicated.
 
 ## Project documents
 
-- Read [PLANS.md](PLANS.md) when planning a milestone or checking its expected outcome.
 - Read [APIS.md](APIS.md) for API definitions.
 - Read [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for database schemas.
+- Read [PLANS.md](PLANS.md) when planning a milestone or checking its expected outcome.
 - Consult [TASKS.md](TASKS.md) when picking up feature work. Update it when implementation status changes.
+
+## Subagents
+
+- The main agent owns planning, delegation, integration, and user communication.
+  Read PLANS.md and TASKS.md, identify the next eligible milestone within the
+  user's requested scope, and follow the ownership rules in TASKS.md.
+- Delegate independent work to the named roles. Specify the goal, editable files,
+  relevant contracts, dependencies, and acceptance checks. Repeat the escalation
+  rule below in each assignment.
+- Subagents resolve routine choices within their assignment. If a decision is
+  outside their scope or blocks progress, they report it to the main agent with
+  the evidence, options, and recommended choice. They do not ask the user
+  directly. Pause the affected work and continue independent work where possible.
+- The main agent checks the repository contracts and decides routine, reversible
+  matters. Only the main agent asks the user when a material requirement or
+  authorization cannot be resolved. It relays the answer to the affected agents.
+- The main agent integrates the changes, verifies the milestone against its
+  acceptance criteria, updates the plan and task status, and proceeds to the
+  next milestone within the authorized scope.
 
 ## Design
 
@@ -49,7 +68,7 @@ The tag can be placed anywhere, but only the one in the `blogrollPage` specified
 Only perform the link generation when the plugin is enabled and the tag is inserted.
 When generating, fetch only once and replace the tag with generation result in memory, leave the source file untouched.
 Should always fetch from the remote API when generating even when `hexo clean` is not called or the blogroll page source code has no change.
-The generator should fail when failed to fetch from server.
+The generator should fail when failed to fetch from server. Stop the build when the root of response is not an array, or when the response can't be parsed.
 The remote API is protected by a shared secret. The secret should be injected dynamically (GitHub Actions secret, environment variable, etc.) during build phase.
 During the development phase, `fixture.json` can be used as a mocked data source.
 
@@ -72,14 +91,16 @@ Description of each configuration item:
 
 ### server
 
-The server package contains the implementation of the backend service which will work together with the plugin.
+The server package is a monolithic web application that includes the admin panel and the versioned APIs.
+It serves the admin panel, their static assets, and the APIs from the same origin.
+For each supported deployment target, the admin panel and the APIs are released and deployed together as one application.
 
 It will provide the following versioned APIs:
-- `POST /api/v1/submit`: receives the blog submitted by the form. Should at least perform the following checks:
-  - CloudFlare Turnstile Site Verify with the secret key configured against the Turnstile token in the request
+- `POST /api/v1/submit`: receives the blog submitted by the form.
   - Site name, description, URL, favicon are not empty
   - Site name and description only accepts a single line text up to 20 characters.
   - Site URL and favicon is a valid HTTPS URL without credentials (only validate statically, DO NOT TRY TO ACCESS for preventing SSRF)
+  - Call CloudFlare Turnstile Site Verify with the secret key configured against the Turnstile token in the request
   - Should perform basic checks first (Turnstile token, site name, description, URL, favicon are not empty) and fail fast
   - Return HTTP 400 Bad Request when there are line breaks in any of 4 site-related fields
   - Before inserting to database, the record should be normalized
@@ -107,7 +128,9 @@ It will provide the following versioned APIs:
   - User's login state can expire automatically in 30 minutes, and can be extended on any admin API call
 - `POST /api/v1/logout`: admin API for logging out and destroying the current session.
 - `PATCH /api/admin/v1/site/approve/{ID}`: admin API for approving a site.
+  - Idempotent. Approving already approved sites result in no change.
 - `POST /api/admin/v1/site/approve`: admin API for approving sites in bulk.
+  - Same as above.
 - `DELETE /api/admin/v1/site/{ID}`: admin API for deleting a site.
 - `DELETE /api/admin/v1/site`: admin API for deleting sites in bulk.
 - `PATCH /api/admin/v1/site/restore/{ID}`: admin API for restoring a deleted site.
@@ -126,15 +149,19 @@ On the first time startup, the admin panel should ask for the initial username &
 The admin register page should only appear when there's no user in the database, otherwise redirect to the login page.
 This can also be used as a way to recover access when the admin forgot the credentials - ask the user delete the user from database to trigger the admin user initialization.
 Delete the registered TOTP, recovery code, Passkeys and revoke all sessions when there's no user found in database.
-The login page should redirect the user to the main page when the current session is still valid, otherwise shows the login form.
+The login page should redirect the user to the main page when the current session is still valid, otherwise shows the login page.
+Should check if the admin user has been created when login page appears. Redirect to register page if the admin user does not exist.
+The login form should be compatible with autofill with password managers (1Password, etc.).
 By design, there should be only one user in the database, which is the admin.
 
 There should be 2 pages in the admin panel, one is the link management, another one is the settings page.
 In the link management page, admin can view links stored in the database. Links should be displayed in a table with pagination.
-Admin can do fuzzy search, can filter by the state (all, pending review, approved, deleted).
+Admin can do fuzzy search, can filter by the state (all, pending review, approved, deleted). Filtering `all` items shouldn't contain deleted items.
 In the settings page, admin can update the password, setup or remove TOTP and Passkeys, and can manage the webhooks.
 A recovery code should be generated when TOTP is enabled and stored as plain text in database.
+Admin user must provide the current TOTP code when removing TOTP, and only remove TOTP when the code is correct.
 Admin can view and re-generate the recovery code in the settings page.
+Revoke all sessions except the current one when the password is successfully updated.
 
 The table for storing the links should at least contain the following fields:
 - ID as the auto incremental primary key
@@ -153,9 +180,21 @@ In the webhook settings section in the admin panel, should allow admin toggle if
 When enabled, notify user in the admin panel when there's no webhook added.
 Admin panel should ask if a deployment can be triggered with a toast when the list of approved links changed.
 Should notify the admin if the call is successful with a toast.
-When the webhook call failed, keep the previous changes untouched, notify the error with a toast and prompt for retry.
+When the webhook call failed, keep the previous changes untouched, notify the error message and which webhooks failed with a toast and prompt for retry.
 There should be a button allowing the admin user manually trigger a deployment.
 Triggering deployment manually requires a valid session.
+Disable webhook call when no webhook configured.
+Retrying a deployment calls all currently configured webhooks again.
+
+On the UI side, admin panel should support both light and dark mode. Theme selection should be persisted in the browser. Fallback to light theme when not set.
+Admin panel should support multi-language(`zh-hans`, `zh-hant`, `en`).
+Language selection should be persisted in the browser. Detect automatically when the language setting is not persisted. Fallback to `en` when language detection failed.
+Theme and language selector should appear on the register, login, and main page.
+In the link management page, `select all` should only select items displayed on the current page. Clear selection when filter updated or another page is chosen.
+The list showing the links should display both is approved and is deleted, in case the admin user want to confirm which state this record will turn to when recovering the deleted items.
+Should use appropriate descriptive text in the list showing the links when there's no link can be displayed or when failed to fetch.
+Confirmation toast should stay appeared until the admin user executed the action prompted on it or closed the toast manually with the close button on the toast.
+Implement admin panel with React framework with rsuite.
 
 Blogroll submissions should be soft-deleted, and hard-delete after 30 days.
 In the admin page, there should be a Trash Bin-like section allowing the site owner revert any non-expired deletions.
