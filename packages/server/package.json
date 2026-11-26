@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node index.js",
     "test": "node --test",
-    "build": "vite build admin --base=/admin/"
+    "build": "vite build admin --base=/admin/",
+    "vercel-build": "pnpm run build"
   },
   "dependencies": {
     "mysql2": "^3.15.0",
@@ -17,10 +18,12 @@
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.0.0",
     "@noble/hashes": "2.4.0",
-    "otpauth": "^9.4.0"
+    "otpauth": "^9.4.0",
+    "@vercel/functions": "3.11.3"
   },
   "devDependencies": {
     "vite": "^8.0.0",
     "jsdom": "^31.0.1"
-  }
+  },
+  "packageManager": "pnpm@12.21.0"
 }

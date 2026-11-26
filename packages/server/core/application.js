@@ -10,7 +10,7 @@ import { adminRoutes } from './admin/routes.js';
 import { approvedSites } from './public-api/sites.js';
 
 export async function createApplication(env, dependencies = {}) {
-  const database = openDatabase(databaseConfig(env));
+  const database = openDatabase(databaseConfig(env), { onPool: dependencies.onPool });
   try {
     const application = bindApplication(database, env, dependencies);
     await migrate(database);

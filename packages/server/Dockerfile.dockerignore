@@ -1,0 +1,16 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages/
+!packages/server/
+!packages/server/package.json
+!packages/server/index.js
+!packages/server/assets.js
+!packages/server/core/
+!packages/server/core/**
+!packages/server/admin/
+!packages/server/admin/index.html
+!packages/server/admin/vite.config.js
+!packages/server/admin/src/
+!packages/server/admin/src/**

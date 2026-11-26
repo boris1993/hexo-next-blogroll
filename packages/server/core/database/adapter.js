@@ -3,17 +3,21 @@
 import mysql from 'mysql2/promise';
 import pg from 'pg';
 
-export function openDatabase({ dialect, options }, { hyperdrive = false } = {}) {
+export function openDatabase({ dialect, options }, { hyperdrive = false, onPool } = {}) {
   const isMysql = dialect === 'mysql';
   const pool = isMysql
-    ? mysql.createPool({ ...options, timezone: 'Z', charset: 'utf8mb4', connectionLimit: 5, supportBigNumbers: true, disableEval: hyperdrive })
+    ? mysql.createPool({
+      ...options, timezone: 'Z', charset: 'utf8mb4', connectionLimit: 5, supportBigNumbers: true, disableEval: hyperdrive,
+      ...(onPool ? { maxIdle: 4, idleTimeout: 1000 } : {}),
+    })
     : new pg.Pool({
       port: 5432, ssl: false, ...options,
       password: () => options.password ?? '',
       client_encoding: 'UTF8', sslnegotiation: 'postgres',
-      max: 5, ...(hyperdrive ? {} : { options: '-c timezone=UTC' }),
+      max: 5, ...(onPool ? { idleTimeoutMillis: 1000 } : {}), ...(hyperdrive ? {} : { options: '-c timezone=UTC' }),
     });
 
+  onPool?.(isMysql ? pool.pool : pool);
   if (!isMysql) pool.on('error', () => console.error('PostgreSQL discarded an idle database connection'));
 
   async function withConnection(work) {

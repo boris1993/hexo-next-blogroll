@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "devCommand": null,
+  "buildCommand": "pnpm run build",
+  "outputDirectory": "admin/dist",
+  "functions": {
+    "api/blogroll.mjs": {
+      "includeFiles": "admin/dist/**",
+      "maxDuration": 60
+    }
+  },
+  "routes": [
+    { "src": "/(.*)", "dest": "/api/blogroll" }
+  ],
+  "crons": [
+    { "path": "/api/maintenance", "schedule": "0 2 * * *" }
+  ]
+}
