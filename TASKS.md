@@ -17,6 +17,7 @@ The NexT clients have passed integration tests with the running service.
 The React and RSuite admin portal supports first registration, session management, TOTP, recovery codes and passkeys.
 The owner can search, approve, delete and restore links from the moderation table. Both database engines enforce the same trash deadline.
 The portal can dispatch deployment webhooks after confirmation or through the manual control, with per-target errors and retry.
+The admin portal and API are packaged together for Docker, Vercel and Cloudflare Workers.
 
 ## Ownership and handoff
 
@@ -123,13 +124,17 @@ The scoped API suite ran on both databases. Chromium used real portal and servic
 
 Packaging requires the completed admin panel and APIs. The end-to-end check also requires the integrated plugin from milestone 3.
 
-- [ ] `server_fullstack` Package the admin UI and APIs together for Docker, Vercel and Cloudflare Workers with an external database.
+- [x] `server_fullstack` Package the admin UI and APIs together for Docker, Vercel and Cloudflare Workers with an external database.
   Exercise migrations, cache visibility and scheduled trash cleanup on the applicable runtimes.
   The D1 adapter is a separate follow-up.
-- [ ] `hexo_plugin` Run the NexT flow against the packaged service.
+- [x] `hexo_plugin` Run the NexT flow against the packaged service.
   Submit through the form, approve in the panel and run `pnpm exec hexo generate --bail` from the site root.
   Delete, generate, restore and generate again without cleaning. Verify that only the generated link disappears and returns.
-- [ ] `reviewer` Compare the platform checks and generated output to milestone 7 and identify any untested target or flow.
+- [x] `reviewer` Compare the platform checks and generated output to milestone 7 and identify any untested target or flow.
+
+The Docker image passed restart, cache and cleanup checks against PostgreSQL. Chromium and five NexT CLI builds verified submission, approval, deletion and restoration against the image with a controlled Siteverify response. The generated entry followed the moderation state and the manual entries and source stayed intact.
+
+Vercel CLI local mode and the standalone production function passed asset, API, revision and protected cleanup checks against MySQL. Wrangler local workerd passed the corresponding checks against both database engines, including the scheduled handler. These checks exercised local runtimes and production packaging. Hosted Vercel suspension and hosted Hyperdrive were outside the test environment.
 
 Run `pnpm --dir packages/plugin test` for plugin changes and the server package's scoped tests once available.
 The main agent runs `pnpm test` for the integrated change and checks the 80% branch coverage target.
