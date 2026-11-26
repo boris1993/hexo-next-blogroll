@@ -25,21 +25,38 @@ and no high concurrency required. Don't make it over-complicated.
 ## Subagents
 
 - The main agent owns planning, delegation, integration, and user communication.
-  Read PLANS.md and TASKS.md, identify the next eligible milestone within the
-  user's requested scope, and follow the ownership rules in TASKS.md.
+  Read PLANS.md and TASKS.md, identify the next eligible milestone within the user's requested scope, and follow the ownership rules in TASKS.md.
 - Delegate independent work to the named roles. Specify the goal, editable files,
-  relevant contracts, dependencies, and acceptance checks. Repeat the escalation
-  rule below in each assignment.
-- Subagents resolve routine choices within their assignment. If a decision is
-  outside their scope or blocks progress, they report it to the main agent with
-  the evidence, options, and recommended choice. They do not ask the user
-  directly. Pause the affected work and continue independent work where possible.
-- The main agent checks the repository contracts and decides routine, reversible
-  matters. Only the main agent asks the user when a material requirement or
-  authorization cannot be resolved. It relays the answer to the affected agents.
-- The main agent integrates the changes, verifies the milestone against its
-  acceptance criteria, updates the plan and task status, and proceeds to the
-  next milestone within the authorized scope.
+  relevant contracts, dependencies, and acceptance checks.
+  Repeat the escalation rule below in each assignment.
+- Subagents resolve routine choices within their assignment.
+  If a decision is outside their scope or blocks progress, they report it to the main agent with the evidence, options, and recommended choice.
+  They do not ask the user directly.
+  Pause the affected work and continue independent work where possible.
+- The main agent checks the repository contracts and decides routine, reversible matters.
+  Only the main agent asks the user when a material requirement or authorization cannot be resolved.
+  It relays the answer to the affected agents.
+- The main agent integrates the changes, verifies the milestone against its acceptance criteria, updates the plan and task status,
+  and proceeds to the next milestone within the authorized scope.
+
+### Task completion and commits
+
+Each implementation subagent must create one local Git commit for its assigned task once all of the following conditions are met.
+
+1. The assigned behavior is implemented and its acceptance criteria are met.
+   Every code, configuration, migration, or asset dependency needed at runtime is either included in the commit or already present in its base.
+2. The relevant tests and smoke checks pass with only the commit's intended changes and its committed dependencies.
+   For server changes, start the service with a test configuration and verify the affected behavior.
+   For plugin changes, verify the affected behavior through Hexo with NexT.
+3. The staged diff contains only changes for the assigned task.
+   Use a semantic commit message and report the commit SHA and verification results to the main agent.
+
+When agents share a worktree, the main agent coordinates staging and committing so only one agent performs those operations at a time.
+Preserve existing staged changes and other agents' edits.
+
+If a required dependency is pending, a check fails, or a required check cannot run,
+keep the task open and report the specific blocker to the main agent.
+Commit as soon as the blocker is resolved and the checks pass.
 
 ## Design
 
