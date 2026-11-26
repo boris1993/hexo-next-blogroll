@@ -14,6 +14,7 @@ The contracts cover [HTTP behavior](APIS.md) and [storage](DATABASE_SCHEMA.md).
 The service starts with persistent storage on MySQL and PostgreSQL.
 The public API accepts verified submissions and serves the approved list to authenticated builds.
 The NexT clients have passed integration tests with the running service.
+The React and RSuite admin portal supports first registration, session management, TOTP, recovery codes and passkeys.
 
 ## Ownership and handoff
 
@@ -71,16 +72,18 @@ The plugin suite passed 351 tests with 97.32% branch coverage. Chromium and the 
 
 Build on milestone 1 storage and the [account and sign-in contracts](APIS.md#admin-registration-and-sign-in).
 
-- [ ] `server_fullstack` Serve the React and RSuite panel with its APIs on one origin.
+- [x] `server_fullstack` Serve the React and RSuite panel with its APIs on one origin.
   Implement first registration, page redirects, password-manager-compatible login, logout and the 30-minute sliding session.
   Verify that a second registration returns `404` and that changing the password keeps only the initiating session.
-- [ ] `server_fullstack` Implement TOTP enrollment and removal, recovery-code viewing and rotation, and passkey enrollment, login and removal.
+- [x] `server_fullstack` Implement TOTP enrollment and removal, recovery-code viewing and rotation, and passkey enrollment, login and removal.
   Verify that only a current valid TOTP code disables TOTP and that recovery login points the owner to the replacement code.
   Delete the admin row in a test database and verify that registration reopens, old credentials lose access and the blogroll survives.
-- [ ] `server_fullstack` Add theme and language selection on registration, login and the main admin pages.
+- [x] `server_fullstack` Add theme and language selection on registration, login and the main admin pages.
   Verify the light default, browser language detection with English fallback, all three supported languages and persistence after reload.
-- [ ] `reviewer` Trace first registration, account recovery and authentication through the UI, HTTP responses and database state.
+- [x] `reviewer` Trace first registration, account recovery and authentication through the UI, HTTP responses and database state.
   Check expiry and revocation using two sessions.
+
+Chromium exercised the actual portal against both database engines, including passkey enrollment and sign-in with a virtual authenticator. Firefox's built-in password manager filled the actual login form from an isolated profile and the session endpoint confirmed sign-in.
 
 ## 5. Moderate sites and recover deletions
 
@@ -94,6 +97,7 @@ Requires the public list from milestone 2 and authenticated admin access from mi
 - [ ] `server_fullstack` Connect single and atomic bulk approval, soft deletion and restoration to the panel.
   Verify idempotent approvals, rollback on a missing ID, restoration to the original state and hard deletion after 30 days.
   Invalidate the cache after a committed change to the published list.
+- [ ] `server_fullstack` Schedule Node maintenance for expired trash, authentication flows and sessions. Verify cleanup preserves live rows and unexpired credentials.
 - [ ] `reviewer` Check filtering and pagination with mixed states and trace a moderation change through a warmed cache.
   Verify that a repeated approval or a rolled-back batch leaves the published list and its revision intact.
 

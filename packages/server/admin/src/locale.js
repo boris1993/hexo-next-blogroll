@@ -1,0 +1,97 @@
+'use strict';
+
+export const languages = { en: 'English', 'zh-hans': '简体中文', 'zh-hant': '繁體中文' };
+
+const translations = {
+  theme: ['Theme', '主题', '主題'],
+  light: ['Light', '浅色', '淺色'],
+  dark: ['Dark', '深色', '深色'],
+  language: ['Language', '语言', '語言'],
+  admin: ['Administration', '管理后台', '管理後台'],
+  login: ['Sign in', '登录', '登入'],
+  loginDescription: ['Sign in to manage your blogroll.', '登录以管理友情链接。', '登入以管理友情連結。'],
+  register: ['Create admin account', '创建管理员账号', '建立管理員帳號'],
+  registerDescription: ['Choose a username and password for this blogroll.', '为友情链接管理后台设置用户名和密码。', '為友情連結管理後台設定使用者名稱和密碼。'],
+  username: ['Username', '用户名', '使用者名稱'],
+  password: ['Password', '密码', '密碼'],
+  passwordHint: ['Use 15 to 128 characters. Spaces are allowed.', '请输入 15 至 128 个字符，可包含空格。', '請輸入 15 至 128 個字元，可包含空格。'],
+  or: ['or', '或', '或'],
+  passkeyLogin: ['Sign in with a passkey', '使用通行密钥登录', '使用通行密鑰登入'],
+  totpCode: ['Authenticator code', '身份验证器验证码', '驗證器驗證碼'],
+  codeHint: ['Enter the current six-digit code from your authenticator app.', '请输入身份验证器中当前的六位验证码。', '請輸入驗證器中目前的六位驗證碼。'],
+  useRecovery: ['Use a recovery code', '使用恢复码', '使用復原碼'],
+  useAuthenticator: ['Use an authenticator code', '使用身份验证器验证码', '使用驗證器驗證碼'],
+  recoveryCode: ['Recovery code', '恢复码', '復原碼'],
+  home: ['Overview', '概览', '總覽'],
+  account: ['Account settings', '账号设置', '帳號設定'],
+  manageAccount: ['Manage account', '管理账号', '管理帳號'],
+  accountDescription: ['Change your password and manage your sign-in methods.', '更改密码和管理登录方式。', '變更密碼並管理登入方式。'],
+  logout: ['Sign out', '退出登录', '登出'],
+  changePassword: ['Change password', '更改密码', '變更密碼'],
+  currentPassword: ['Current password', '当前密码', '目前密碼'],
+  newPassword: ['New password', '新密码', '新密碼'],
+  passwordChanged: ['Password updated. Your other sessions have been signed out.', '密码已更新，其他会话已退出。', '密碼已更新，其他工作階段已登出。'],
+  authenticator: ['Authenticator app', '身份验证器', '驗證器'],
+  setup: ['Set up authenticator', '设置身份验证器', '設定驗證器'],
+  setupHint: ['Add this setup key to your authenticator app, then enter its six-digit code.', '将此设置密钥添加到身份验证器，然后输入六位验证码。', '將此設定密鑰加入驗證器，然後輸入六位驗證碼。'],
+  secret: ['Setup key', '设置密钥', '設定密鑰'],
+  confirm: ['Verify and enable', '验证并启用', '驗證並啟用'],
+  enabled: ['Enabled', '已启用', '已啟用'],
+  disabled: ['Off', '未启用', '未啟用'],
+  disable: ['Disable authenticator', '停用身份验证器', '停用驗證器'],
+  cancel: ['Cancel', '取消', '取消'],
+  recoveryHint: ['Save this code somewhere safe. Use it to sign in if you lose access to your authenticator.', '请妥善保存此恢复码。无法使用身份验证器时，可以用它登录。', '請妥善保存此復原碼。無法使用驗證器時，可以用它登入。'],
+  rotated: ['Your recovery code has been replaced. Save the new code below.', '恢复码已更换，请保存下方的新恢复码。', '復原碼已更換，請儲存下方的新復原碼。'],
+  viewCode: ['Show recovery code', '查看恢复码', '顯示復原碼'],
+  replaceCode: ['Replace recovery code', '更换恢复码', '更換復原碼'],
+  passkeys: ['Passkeys', '通行密钥', '通行密鑰'],
+  noPasskeys: ['No passkeys registered.', '尚未注册通行密钥。', '尚未註冊通行密鑰。'],
+  passkeyName: ['Passkey name', '通行密钥名称', '通行密鑰名稱'],
+  addPasskey: ['Add passkey', '添加通行密钥', '新增通行密鑰'],
+  remove: ['Remove', '移除', '移除'],
+  loading: ['Loading…', '正在加载…', '載入中…'],
+  retry: ['Try again', '重试', '重試'],
+  requestError: ['The request failed. Please try again.', '请求失败，请重试。', '請求失敗，請重試。'],
+  INVALID_CREDENTIALS: ['The sign-in details are incorrect.', '登录信息有误。', '登入資訊有誤。'],
+  INVALID_FIELD: ['Check the entered value and try again.', '请检查输入的内容后重试。', '請檢查輸入的內容後重試。'],
+  INVALID_FLOW: ['Setup expired. Start again to get a new code.', '设置已过期，请重新开始。', '設定已過期，請重新開始。'],
+  INVALID_TOTP: ['Enter a fresh code from your authenticator.', '请输入身份验证器中的最新验证码。', '請輸入驗證器中的最新驗證碼。'],
+  PASSKEY_EXISTS: ['This passkey has already been registered.', '此通行密钥已注册。', '此通行密鑰已註冊。'],
+  PASSKEY_UNAVAILABLE: ['Passkeys require a domain name. For local development, use localhost.', '通行密钥需要使用域名。本地开发时请使用 localhost。', '通行密鑰需要使用網域名稱。本機開發時請使用 localhost。'],
+  passkeyError: ['The passkey operation could not be completed. Check your authenticator and try again.', '通行密钥操作未完成，请检查验证设备后重试。', '通行密鑰操作未完成，請檢查驗證裝置後重試。'],
+  RATE_LIMITED: ['Too many attempts. Please try again later.', '尝试次数过多，请稍后重试。', '嘗試次數過多，請稍後重試。'],
+  TOTP_ALREADY_ENABLED: ['An authenticator is already enabled. Reload the page.', '身份验证器已启用，请刷新页面。', '驗證器已啟用，請重新整理頁面。'],
+  TOTP_DISABLED: ['Your authenticator is disabled. Reload the page.', '身份验证器已停用，请刷新页面。', '驗證器已停用，請重新整理頁面。'],
+};
+
+export function messages(language) {
+  const index = Object.keys(languages).indexOf(language);
+  return Object.fromEntries(Object.entries(translations).map(([key, values]) => [key, values[index]]));
+}
+
+export function detectLanguage(preferred) {
+  for (const tag of preferred) {
+    const [language, ...subtags] = tag.toLowerCase().split('-');
+    if (language === 'en') return 'en';
+    if (language !== 'zh') continue;
+    if (subtags.includes('hans')) return 'zh-hans';
+    if (subtags.some(part => ['hant', 'tw', 'hk', 'mo'].includes(part))) return 'zh-hant';
+    return 'zh-hans';
+  }
+  return 'en';
+}
+
+export function preference(key, value) {
+  try {
+    const name = 'blogroll-' + key;
+    if (value === undefined) return localStorage.getItem(name);
+    localStorage.setItem(name, value);
+  } catch {
+    // Browsers that block storage can still use the controls for this page.
+  }
+}
+
+export function initialLanguage() {
+  const saved = preference('language');
+  return Object.hasOwn(languages, saved) ? saved : detectLanguage(navigator.languages || [navigator.language]);
+}
