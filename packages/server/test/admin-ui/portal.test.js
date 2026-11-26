@@ -68,7 +68,7 @@ function mockApi(t, handle) {
     assert.equal(options.credentials, 'same-origin');
     if (body) assert.equal(options.headers['Content-Type'], 'application/json');
     calls.push({ path, method: options.method, body });
-    const [status, response] = handle(path, options.method, body);
+    const [status, response] = await handle(path, options.method, body);
     return status === 204 ? new Response(null, { status }) : Response.json(response, { status });
   });
 }
@@ -107,9 +107,11 @@ test('language negotiation follows browser preference order and explicit script'
   }
 });
 
-test('registration uses localized native fields and preserves preferences on login and overview', async t => {
+test('registration uses localized native fields and preserves preferences on login and link management', async t => {
   Object.defineProperty(navigator, 'languages', { configurable: true, value: ['fr', 'zh-TW'] });
-  mockApi(t, () => [201, { username: 'Owner' }]);
+  mockApi(t, path => path.startsWith('/api/admin/v1/sites?')
+    ? [200, { items: [], total: 0 }]
+    : [201, { username: 'Owner' }]);
   await open('/admin/register');
   assert.equal(select('html').dataset.theme, 'light');
   assert.equal(select('#language').value, 'zh-hant');
@@ -121,7 +123,7 @@ test('registration uses localized native fields and preserves preferences on log
   await submit('#register-form', { username: 'Owner', password: '  password with spaces  ' });
   assert.deepEqual(calls.at(-1).body, { username: 'Owner', password: '  password with spaces  ' });
   assert.equal(navigated, '/admin/login');
-  for (const [path, heading] of [['/admin/login', '登录'], ['/admin', '概览']]) {
+  for (const [path, heading] of [['/admin/login', '登录'], ['/admin', '友情链接']]) {
     await act(() => root.unmount());
     root = createRoot(select('#test'));
     await open(path);
@@ -274,4 +276,141 @@ test('passkey configuration errors explain the hostname requirement in each sele
     assert.match(message, /localhost/);
     assert.equal(message, messages(language).PASSKEY_UNAVAILABLE);
   }
+});
+
+const sampleSites = [3, 2, 1].map(id => ({
+  id, siteName: 'Site ' + id, siteDescription: 'Notes', siteUrl: 'https://site.example/' + id,
+  faviconUrl: 'https://site.example/favicon.ico', isApproved: id === 2,
+  status: id === 2 ? 'approved' : 'pending', deletedAt: null,
+}));
+
+async function search(value) {
+  const input = select('#site-query');
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+  await act(() => input.dispatchEvent(new window.Event('input', { bubbles: true })));
+}
+
+function list(sites, params) {
+  const limit = Number(params.get('limit'));
+  const start = (Number(params.get('page')) - 1) * limit;
+  return [200, { items: sites.slice(start, start + limit), total: sites.length }];
+}
+
+test('moderation selection follows the visible page and clears on pagination, filters and search', async t => {
+  mockApi(t, path => {
+    const params = new URL(path, 'https://owner.test').searchParams;
+    const status = params.get('status');
+    const sites = sampleSites.filter(site => status === 'all' || site.status === status);
+    return list(params.has('q') ? [] : sites, params);
+  });
+  await open('/admin');
+  await click('#select-site-2');
+  assert.equal(select('#select-page').indeterminate, true);
+  await change('site-limit', '1');
+  assert.equal(select('#bulk-delete').disabled, true);
+  await click('#select-page');
+  assert.equal(select('#select-site-3').checked, true);
+  assert.equal(select('#select-site-2'), null);
+  await click('#next-page');
+  assert.equal(select('#select-site-2').checked, false);
+  await click('#select-site-2');
+  await click('#previous-page');
+  assert.equal(select('#select-page').checked, false);
+  await click('#select-page');
+  await change('site-status', 'approved');
+  assert.equal(select('#select-page').checked, false);
+  await click('#select-page');
+  await search('  %_  ');
+  assert.equal(new URL(calls.at(-1).path, 'https://owner.test').searchParams.get('q'), '%_');
+  assert.equal(select('#sites-empty').textContent, messages('en').noSites);
+  assert.equal(select('#bulk-approve').disabled, true);
+  await search('');
+  assert.equal(select('#select-site-2').checked, false);
+});
+
+test('single and bulk moderation use the documented payloads, preserve failed selections and report actual changes', async t => {
+  const mutations = [];
+  let missing = false;
+  mockApi(t, (path, method, body) => {
+    if (method === 'GET') {
+      const params = new URL(path, 'https://owner.test').searchParams;
+      const items = params.get('status') === 'deleted'
+        ? sampleSites.map(site => ({ ...site, status: 'deleted', deletedAt: '2026-01-01T01:00:00Z' }))
+        : sampleSites;
+      return list(items, params);
+    }
+    mutations.push({ path, method, body });
+    return missing ? [404, { error: { code: 'NOT_FOUND' } }] : [200, { changedCount: 0, approvedListChanged: false }];
+  });
+  await open('/admin');
+  await click('#approve-site-2');
+  assert.equal(select('#moderation-result').textContent, 'Links changed: 0');
+  await click('#select-page');
+  await click('#bulk-approve');
+  assert.equal(select('#select-page').checked, false);
+  await click('#delete-site-1');
+  await click('#select-site-1');
+  await click('#select-site-3');
+  await click('#bulk-delete');
+  await change('site-status', 'deleted');
+  assert.match(select('#site-2').textContent, /Approved/);
+  assert.match(select('#site-1').textContent, /Pending review/);
+  assert.equal(select('#site-2 time').dateTime, '2026-01-01T01:00:00Z');
+  assert.equal(select('#delete-site-2'), null);
+  await click('#restore-site-1');
+  await click('#select-page');
+  missing = true;
+  await click('#bulk-restore');
+  assert.equal(select('#select-page').checked, true);
+  assert.ok(select('#moderation-result').textContent.includes(messages('en').siteNotFound));
+  await click('#moderation-result button');
+  assert.equal(select('#select-page').checked, false);
+  assert.deepEqual(mutations, [
+    { path: '/api/admin/v1/site/approve/2', method: 'PATCH', body: undefined },
+    { path: '/api/admin/v1/site/approve', method: 'POST', body: { ids: [3, 2, 1] } },
+    { path: '/api/admin/v1/site/1', method: 'DELETE', body: undefined },
+    { path: '/api/admin/v1/site?ids=1&ids=3', method: 'DELETE', body: undefined },
+    { path: '/api/admin/v1/site/restore/1', method: 'PATCH', body: undefined },
+    { path: '/api/admin/v1/site/restore', method: 'PATCH', body: { ids: [3, 2, 1] } },
+  ]);
+});
+
+test('failed lists offer a localized retry and removing the last row on a page returns to the last available page', async t => {
+  let sites = [...sampleSites.slice(0, 2)];
+  let failed = true;
+  mockApi(t, (path, method) => {
+    if (failed) {
+      failed = false;
+      return [500, { error: { code: 'INTERNAL_ERROR' } }];
+    }
+    if (method === 'DELETE') { sites = sites.slice(0, 1); return [200, { changedCount: 1, approvedListChanged: true }]; }
+    return list(sites, new URL(path, 'https://owner.test').searchParams);
+  });
+  await open('/admin');
+  await change('language', 'zh-hant');
+  assert.equal(select('#sites-error p').textContent, messages('zh-hant').listFailed);
+  assert.equal(select('#sites-empty'), null);
+  await click('#sites-error button');
+  await change('site-limit', '1');
+  await click('#next-page');
+  await click('#delete-site-2');
+  assert.ok(select('#select-site-3'));
+  assert.equal(select('#previous-page').disabled, true);
+  assert.match(select('#moderation-result').textContent, /1/);
+});
+
+test('slow search results cannot replace newer matches or their selection', async t => {
+  const slow = Promise.withResolvers();
+  mockApi(t, path => {
+    const params = new URL(path, 'https://owner.test').searchParams;
+    if (params.get('q') === 'Site') return slow.promise;
+    return list(params.has('q') ? [sampleSites[0]] : sampleSites, params);
+  });
+  await open('/admin');
+  await search('Site');
+  await search('Site 3');
+  await click('#select-page');
+  await act(async () => slow.resolve([200, { items: sampleSites, total: 3 }]));
+  assert.equal(select('#select-site-3').checked, true);
+  assert.equal(select('#select-site-1'), null);
 });

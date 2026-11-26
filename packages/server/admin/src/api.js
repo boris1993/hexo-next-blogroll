@@ -39,3 +39,17 @@ export async function passkey(name) {
     ? request(path, 'POST', { flowId, name, credential })
     : request('/api/v1/login', 'POST', { method: 'passkey', flowId, credential });
 }
+
+export function moderate(operation, ids, bulk) {
+  const site = '/api/admin/v1/site';
+  if (!bulk) {
+    return operation === 'delete'
+      ? request(site + '/' + ids[0], 'DELETE')
+      : request(site + '/' + operation + '/' + ids[0], 'PATCH');
+  }
+  if (operation === 'delete') {
+    const query = new URLSearchParams(ids.map(id => ['ids', id]));
+    return request(site + '?' + query, 'DELETE');
+  }
+  return request(site + '/' + operation, operation === 'approve' ? 'POST' : 'PATCH', { ids });
+}

@@ -5,6 +5,7 @@ import { Button, CustomProvider } from 'rsuite';
 import { request } from './api.js';
 import { Feedback, useAction } from './forms.jsx';
 import { initialLanguage, languages, messages, preference } from './locale.js';
+import { Sites } from './sites.jsx';
 import { Settings } from './settings.jsx';
 import { SignIn } from './sign-in.jsx';
 
@@ -16,7 +17,7 @@ export function Portal() {
   const settingsPage = path === '/admin/settings';
   const signedIn = !register && path !== '/admin/login';
   const t = messages(language);
-  const title = signedIn ? (settingsPage ? t.account : t.home) : (register ? t.register : t.login);
+  const title = signedIn ? (settingsPage ? t.account : t.sites) : (register ? t.register : t.login);
   const logout = useAction();
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export function Portal() {
     </div></header>
     {signedIn ? <>
       <nav className="nav"><div className="bar-inner">
-        <a href="/admin" aria-current={!settingsPage ? 'page' : undefined}>{t.home}</a>
+        <a href="/admin" aria-current={!settingsPage ? 'page' : undefined}>{t.sites}</a>
         <a href="/admin/settings" aria-current={settingsPage ? 'page' : undefined}>{t.account}</a>
         <Button id="logout" appearance="subtle" disabled={logout.busy} onClick={() => logout.run(async () => {
           await request('/api/v1/logout', 'POST');
@@ -53,10 +54,7 @@ export function Portal() {
         })}>{t.logout}</Button>
       </div></nav>
       <Feedback message={logout.message} t={t} />
-      {settingsPage ? <Settings t={t} /> : <main className="content">
-        <h1>{t.home}</h1><section className="card"><h2>{t.account}</h2><p>{t.accountDescription}</p>
-          <Button as="a" href="/admin/settings" appearance="ghost">{t.manageAccount}</Button></section>
-      </main>}
+      {settingsPage ? <Settings t={t} /> : <Sites t={t} language={language} />}
     </> : <SignIn t={t} register={register} />}
   </CustomProvider>;
 }

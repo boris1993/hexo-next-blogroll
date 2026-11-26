@@ -15,6 +15,7 @@ The service starts with persistent storage on MySQL and PostgreSQL.
 The public API accepts verified submissions and serves the approved list to authenticated builds.
 The NexT clients have passed integration tests with the running service.
 The React and RSuite admin portal supports first registration, session management, TOTP, recovery codes and passkeys.
+The owner can search, approve, delete and restore links from the moderation table. Both database engines enforce the same trash deadline.
 
 ## Ownership and handoff
 
@@ -89,17 +90,19 @@ Chromium exercised the actual portal against both database engines, including pa
 
 Requires the public list from milestone 2 and authenticated admin access from milestone 4.
 
-- [ ] `server_fullstack` Implement the [paginated management list](APIS.md#site-management) and trash view.
+- [x] `server_fullstack` Implement the [paginated management list](APIS.md#site-management) and trash view.
   Apply search and status before counting and paging. The default list excludes trash.
   Show the retained approval state in the trash and distinguish an empty list from a failed load.
   Clear selection when the search, status filter or page changes.
   Verify that selecting all affects only the current page.
-- [ ] `server_fullstack` Connect single and atomic bulk approval, soft deletion and restoration to the panel.
+- [x] `server_fullstack` Connect single and atomic bulk approval, soft deletion and restoration to the panel.
   Verify idempotent approvals, rollback on a missing ID, restoration to the original state and hard deletion after 30 days.
   Invalidate the cache after a committed change to the published list.
-- [ ] `server_fullstack` Schedule Node maintenance for expired trash, authentication flows and sessions. Verify cleanup preserves live rows and unexpired credentials.
-- [ ] `reviewer` Check filtering and pagination with mixed states and trace a moderation change through a warmed cache.
+- [x] `server_fullstack` Schedule Node maintenance for expired trash, authentication flows and sessions. Verify cleanup preserves live rows and unexpired credentials.
+- [x] `reviewer` Check filtering and pagination with mixed states and trace a moderation change through a warmed cache.
   Verify that a repeated approval or a rolled-back batch leaves the published list and its revision intact.
+
+The scoped API tests ran on MySQL and PostgreSQL. Chromium verified real page-scoped selection, moderation, empty results and network errors against PostgreSQL.
 
 ## 6. Trigger deployment from the panel
 

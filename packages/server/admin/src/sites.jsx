@@ -1,0 +1,125 @@
+'use strict';
+
+import React, { useEffect, useState } from 'react';
+import { Button, Input } from 'rsuite';
+import { moderate, request } from './api.js';
+
+export function Sites({ t, language }) {
+  const [filters, setFilters] = useState({ status: 'all', q: '', page: 1, limit: 10 });
+  const [result, setResult] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [selected, setSelected] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const { status, q, page, limit } = filters;
+  const trashed = status === 'deleted';
+  const operations = trashed ? ['restore'] : ['approve', 'delete'];
+
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ status, page, limit });
+    if (q.trim()) params.set('q', q.trim());
+    request('/api/admin/v1/sites?' + params).then(data => {
+      if (!active) return;
+      const lastPage = Math.max(1, Math.ceil(data.total / limit));
+      if (page > lastPage) {
+        setFilters(current => ({ ...current, page: lastPage }));
+      } else {
+        setResult(data);
+      }
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [filters]);
+
+  function reload(changes = {}) {
+    setSelected([]);
+    setFailed(false);
+    setResult(null);
+    setFilters(current => ({ ...current, ...changes }));
+  }
+
+  function filter(changes) {
+    setNotice(null);
+    reload({ page: 1, ...changes });
+  }
+
+  async function mutate(operation, id) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const response = await moderate(operation, id ? [id] : selected, !id);
+      setNotice({ changedCount: response.changedCount });
+      reload();
+    } catch (error) {
+      setNotice({ error: error.code === 'NOT_FOUND' ? 'siteNotFound' : error.code || 'requestError' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const allSelected = selected.length > 0 && selected.length === result?.items.length;
+  const pages = Math.max(1, Math.ceil((result?.total || 0) / limit));
+  return <main className="content moderation">
+    <h1>{t.sites}</h1>
+    <div className="card">
+      <div className="site-filters">
+        <label htmlFor="site-query">{t.search}
+          <Input id="site-query" type="search" placeholder={t.searchHint} value={q} disabled={busy}
+            onChange={value => filter({ q: value })} />
+        </label>
+        <label htmlFor="site-status">{t.status}
+          <select id="site-status" value={status} disabled={busy} onChange={event => filter({ status: event.target.value })}>
+            {['all', 'pending', 'approved', 'deleted'].map(key => <option key={key} value={key}>{t[key]}</option>)}
+          </select>
+        </label>
+      </div>
+      {notice && <div id="moderation-result" role={notice.error ? 'alert' : 'status'} className={notice.error ? 'error' : 'success'}>
+        {notice.error ? <>
+          {t[notice.error] || t.requestError}
+          <Button appearance="link" onClick={() => filter({ page })}>{t.refresh}</Button>
+        </> : t.changedCount.replace('{count}', notice.changedCount)}
+      </div>}
+      {failed ? <div id="sites-error" role="alert"><p>{t.listFailed}</p>
+        <Button onClick={() => reload()}>{t.retry}</Button></div>
+        : !result ? <p role="status">{t.loading}</p> : <>
+          <div className="bulk-toolbar">
+            <span id="site-count">{t.totalSites.replace('{count}', result.total)}</span>
+            <span>{t.selected.replace('{count}', selected.length)}</span>
+            {operations.map(op => <Button key={op} id={'bulk-' + op} disabled={busy || !selected.length}
+              onClick={() => mutate(op)}>{t[op]}</Button>)}
+          </div>
+          {result.items.length ? <div className="table-scroll">
+            <table aria-label={t.sites}><thead><tr>
+              <th><input id="select-page" type="checkbox" aria-label={t.selectPage} checked={allSelected} disabled={busy}
+                ref={input => { if (input) input.indeterminate = !!selected.length && !allSelected; }}
+                onChange={() => setSelected(allSelected ? [] : result.items.map(site => site.id))} /></th>
+              <th scope="col">{t.site}</th><th scope="col">{t.approval}</th>
+              {trashed && <th scope="col">{t.deletedAt}</th>}<th scope="col">{t.actions}</th>
+            </tr></thead><tbody>{result.items.map(site => <tr key={site.id} id={'site-' + site.id}>
+              <td><input id={'select-site-' + site.id} type="checkbox" aria-label={t.selectSite.replace('{name}', () => site.siteName)}
+                checked={selected.includes(site.id)} disabled={busy} onChange={event => {
+                  const checked = event.target.checked;
+                  setSelected(current => checked ? [...current, site.id] : current.filter(id => id !== site.id));
+                }} /></td>
+              <td><strong>{site.siteName}</strong><div>{site.siteDescription}</div>
+                <div className="site-urls"><a href={site.siteUrl} target="_blank" rel="noreferrer">{site.siteUrl}</a>
+                  <a href={site.faviconUrl} target="_blank" rel="noreferrer">{t.favicon}</a></div></td>
+              <td><span className="state">{site.isApproved ? t.approved : t.pending}</span></td>
+              {trashed && <td><time dateTime={site.deletedAt}>{new Date(site.deletedAt).toLocaleString(language)}</time></td>}
+              <td><div className="row-actions">{operations.map(op => <Button key={op} id={op + '-site-' + site.id}
+                disabled={busy} onClick={() => mutate(op, site.id)} appearance="subtle">{t[op]}</Button>)}</div></td>
+            </tr>)}</tbody></table>
+          </div> : <p id="sites-empty" role="status">{t.noSites}</p>}
+          <div className="pager">
+            <label htmlFor="site-limit">{t.pageSize}
+              <select id="site-limit" value={limit} disabled={busy} onChange={event => filter({ limit: Number(event.target.value) })}>
+                {[1, 10, 25, 50].map(size => <option key={size}>{size}</option>)}
+              </select></label>
+            <Button id="previous-page" disabled={busy || page <= 1} onClick={() => filter({ page: page - 1 })}>{t.previous}</Button>
+            <span>{t.page.replace('{page}', page).replace('{pages}', pages)}</span>
+            <Button id="next-page" disabled={busy || page >= pages} onClick={() => filter({ page: page + 1 })}>{t.next}</Button>
+          </div>
+        </>}
+    </div>
+  </main>;
+}
