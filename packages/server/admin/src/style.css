@@ -114,3 +114,15 @@ html body {
 .pager { padding-top: 1rem; font-size: .85rem; }
 .pager label { display: flex; align-items: center; margin-inline-end: auto; }
 #sites-empty, #sites-error { padding: 2rem .5rem; text-align: center; }
+.nav #logout { margin-inline-start: 0; }
+.webhook-switch { display: flex; align-items: center; gap: .6rem; margin-block: 1rem; }
+.webhook-switch input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+#root #webhook-warning { margin: .8rem 0; padding: .7rem; background: var(--wash); color: var(--ink); border-inline-start: 3px solid var(--accent); }
+.webhook-list { padding: 0; margin: 0 0 1rem; list-style: none; }
+.webhook-list li { display: flex; align-items: center; gap: .4rem; border-block-end: 1px solid var(--edge); padding: .6rem 0; }
+.webhook-list li > div { flex: 1; overflow-wrap: anywhere; }
+.webhook-list small { display: block; color: var(--muted); }
+.deployment-toast { position: fixed; z-index: 10; bottom: 1.25rem; right: 1.25rem; width: min(25rem, calc(100vw - 2.5rem)); max-height: 60vh; overflow: auto; box-sizing: border-box; padding: 1rem; border: 1px solid var(--edge); border-top: 3px solid var(--accent); border-radius: .7rem; box-shadow: 0 .5rem 2.5rem #13291d33; background: var(--surface); }
+#root .deployment-toast h2 { flex: 1; font-size: 1rem; }
+.deployment-toast .section-heading { flex-wrap: nowrap; }
+.deployment-toast ul { padding-inline-start: 1.3rem; overflow-wrap: anywhere; }

@@ -111,7 +111,7 @@ function PasskeySettings({ t, initialKeys }) {
   </section>;
 }
 
-export function Settings({ t }) {
+export function Settings({ t, children }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -141,6 +141,7 @@ export function Settings({ t }) {
         <PasswordSettings t={t} username={data.account.username} />
         <AuthenticatorSettings t={t} initialEnabled={data.account.totpEnabled} replacement={data.replacement} />
         <PasskeySettings t={t} initialKeys={data.keys} />
+        {children}
       </> : <p role="status">{t.loading}</p>}
   </main>;
 }

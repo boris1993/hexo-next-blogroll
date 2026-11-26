@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Input } from 'rsuite';
 import { moderate, request } from './api.js';
 
-export function Sites({ t, language }) {
+export function Sites({ t, language, onPublishedChange }) {
   const [filters, setFilters] = useState({ status: 'all', q: '', page: 1, limit: 10 });
   const [result, setResult] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -50,6 +50,7 @@ export function Sites({ t, language }) {
       const response = await moderate(operation, id ? [id] : selected, !id);
       setNotice({ changedCount: response.changedCount });
       reload();
+      if (response.approvedListChanged) onPublishedChange();
     } catch (error) {
       setNotice({ error: error.code === 'NOT_FOUND' ? 'siteNotFound' : error.code || 'requestError' });
     } finally {

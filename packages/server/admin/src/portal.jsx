@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Button, CustomProvider } from 'rsuite';
+import { DeploymentToast, useDeployment, WebhookSettings } from './deployment.jsx';
 import { request } from './api.js';
 import { Feedback, useAction } from './forms.jsx';
 import { initialLanguage, languages, messages, preference } from './locale.js';
@@ -18,7 +19,12 @@ export function Portal() {
   const signedIn = !register && path !== '/admin/login';
   const t = messages(language);
   const title = signedIn ? (settingsPage ? t.account : t.sites) : (register ? t.register : t.login);
-  const logout = useAction();
+  const [, setNavigation] = useState(0);
+  useEffect(() => {
+    const update = () => setNavigation(version => version + 1);
+    window.addEventListener('popstate', update);
+    return () => window.removeEventListener('popstate', update);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -44,17 +50,38 @@ export function Portal() {
         </label>
       </div>
     </div></header>
-    {signedIn ? <>
-      <nav className="nav"><div className="bar-inner">
-        <a href="/admin" aria-current={!settingsPage ? 'page' : undefined}>{t.sites}</a>
-        <a href="/admin/settings" aria-current={settingsPage ? 'page' : undefined}>{t.account}</a>
-        <Button id="logout" appearance="subtle" disabled={logout.busy} onClick={() => logout.run(async () => {
-          await request('/api/v1/logout', 'POST');
-          window.location.replace('/admin/login');
-        })}>{t.logout}</Button>
-      </div></nav>
-      <Feedback message={logout.message} t={t} />
-      {settingsPage ? <Settings t={t} /> : <Sites t={t} language={language} />}
-    </> : <SignIn t={t} register={register} />}
+    {signedIn ? <AdminPanel settingsPage={settingsPage} language={language} t={t} /> : <SignIn t={t} register={register} />}
   </CustomProvider>;
+}
+
+function AdminPanel({ settingsPage, language, t }) {
+  const deployment = useDeployment();
+  const logout = useAction();
+
+  function navigate(event) {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const path = event.currentTarget.pathname;
+    if (path === window.location.pathname) return;
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new window.PopStateEvent('popstate'));
+    window.scrollTo(0, 0);
+  }
+
+  return <>
+    <nav className="nav"><div className="bar-inner">
+      <a href="/admin" onClick={navigate} aria-current={!settingsPage ? 'page' : undefined}>{t.sites}</a>
+      <a href="/admin/settings" onClick={navigate} aria-current={settingsPage ? 'page' : undefined}>{t.account}</a>
+      <Button id="deploy-now" disabled={!deployment.available || deployment.busy} onClick={() => deployment.deploy()}>{t.deployNow}</Button>
+      <Button id="logout" appearance="subtle" disabled={logout.busy} onClick={() => logout.run(async () => {
+        await request('/api/v1/logout', 'POST');
+        deployment.dismiss();
+        window.location.replace('/admin/login');
+      })}>{t.logout}</Button>
+    </div></nav>
+    <Feedback message={logout.message} t={t} />
+    {settingsPage ? <Settings t={t}><WebhookSettings deployment={deployment} t={t} /></Settings>
+      : <Sites t={t} language={language} onPublishedChange={deployment.offer} />}
+    <DeploymentToast deployment={deployment} t={t} />
+  </>;
 }

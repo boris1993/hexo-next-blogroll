@@ -16,6 +16,7 @@ The public API accepts verified submissions and serves the approved list to auth
 The NexT clients have passed integration tests with the running service.
 The React and RSuite admin portal supports first registration, session management, TOTP, recovery codes and passkeys.
 The owner can search, approve, delete and restore links from the moderation table. Both database engines enforce the same trash deadline.
+The portal can dispatch deployment webhooks after confirmation or through the manual control, with per-target errors and retry.
 
 ## Ownership and handoff
 
@@ -108,13 +109,15 @@ The scoped API tests ran on MySQL and PostgreSQL. Chromium verified real page-sc
 
 Requires admin settings from milestone 4 and the published-list change result from milestone 5.
 
-- [ ] `server_fullstack` Implement [webhook settings and deployment](APIS.md#deployment-webhooks), including the global switch and manual trigger.
+- [x] `server_fullstack` Implement [webhook settings and deployment](APIS.md#deployment-webhooks), including the global switch and manual trigger.
   When enabled with zero targets, show the warning and disable dispatch.
-- [ ] `server_fullstack` Connect moderation to the confirmation toast after cache invalidation.
+- [x] `server_fullstack` Connect moderation to the confirmation toast after cache invalidation.
   Keep confirmation and retry prompts visible until acted on or dismissed.
   Report failed targets and their errors, preserve moderation changes and retry all currently configured targets.
-- [ ] `reviewer` Check that dismissing the prompt sends no request and manual dispatch requires an admin session.
+- [x] `reviewer` Check that dismissing the prompt sends no request and manual dispatch requires an admin session.
   Review a partial failure and a retry after editing the targets, including a previously successful target that remains configured.
+
+The scoped API suite ran on both databases. Chromium used real portal and service requests, with controlled outbound webhook responses, to verify dismissal, partial failure, configuration edits, retry and manual dispatch.
 
 ## 7. Verify the complete flow on deployment targets
 

@@ -30,11 +30,11 @@ export function Feedback({ message, t }) {
   </p>;
 }
 
-export function Field({ name, label, hint, ...props }) {
+export function Field({ name, id = name, label, hint, ...props }) {
   return <div className="field">
-    <label htmlFor={name}>{label}</label>
-    <Input id={name} name={name} required aria-describedby={hint ? name + '-hint' : undefined} {...props} />
-    {hint && <small id={name + '-hint'}>{hint}</small>}
+    <label htmlFor={id}>{label}</label>
+    <Input id={id} name={name} required aria-describedby={hint ? id + '-hint' : undefined} {...props} />
+    {hint && <small id={id + '-hint'}>{hint}</small>}
   </div>;
 }
 

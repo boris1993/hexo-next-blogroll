@@ -43,9 +43,14 @@ before(async () => {
     replace(url) { navigated = url; },
   };
   // jsdom implements the DOM used by React but delegates page navigation to the test.
-  globalThis.window = new Proxy(window, { get(target, key) { return key === 'location' ? location : target[key]; } });
+  globalThis.window = new Proxy(window, { get(target, key) {
+    if (key === 'location') return location;
+    if (['addEventListener', 'removeEventListener', 'dispatchEvent'].includes(key)) return target[key].bind(target);
+    return target[key];
+  } });
   Object.assign(globalThis, { document, localStorage: window.localStorage, FormData: window.FormData, IS_REACT_ACT_ENVIRONMENT: true });
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: window.navigator });
+  window.scrollTo = () => {};
   window.HTMLElement.prototype.scrollIntoView = () => {};
   ({ createRoot } = await import('react-dom/client'));
   ({ Portal } = await import('../../admin/src/portal.jsx'));
@@ -155,11 +160,11 @@ test('login resubmits the autofilled password with exactly one factor and opens 
 test('a network failure can be retried and a recovery login shows the newly issued code', async t => {
   let attempts = 0;
   mockApi(t, path => {
+    if (path.endsWith('/passkeys') && !attempts++) throw new Error('offline');
     if (path === settings) {
-      if (!attempts++) throw new Error('offline');
       return [200, { username: 'owner', totpEnabled: true }];
     }
-    if (path.endsWith('/passkeys')) return [200, []];
+    if (path.endsWith('/passkeys') || path === '/api/admin/v1/webhooks') return [200, []];
     return [200, { recoveryCode: 'replacement' }];
   });
   await open('/admin/settings#replacement-code');
@@ -172,7 +177,7 @@ test('a network failure can be retried and a recovery login shows the newly issu
 test('settings update the password, enroll an authenticator, replace the code and require a fresh code for removal', async t => {
   mockApi(t, (path, method, body) => {
     if (path === settings) return [200, { username: 'owner', totpEnabled: false }];
-    if (path.endsWith('/passkeys')) return [200, []];
+    if (path.endsWith('/passkeys') || path === '/api/admin/v1/webhooks') return [200, []];
     if (path.endsWith('/setup')) return [200, { flowId: 'flow', otpauthUri: 'otpauth://totp/Owner?secret=ABC' }];
     if (path.endsWith('/confirm')) return [200, { recoveryCode: 'first' }];
     if (path.endsWith('/recovery-code')) return [200, { recoveryCode: 'second' }];
@@ -216,6 +221,7 @@ test('passkey creation and assertion send their serialized browser credentials, 
   } });
   mockApi(t, (path, method) => {
     if (path === settings) return [200, { username: 'owner', totpEnabled: false }];
+    if (path === '/api/admin/v1/webhooks') return [200, []];
     if (path.endsWith('/options')) return [200, { flowId: 'key-flow', publicKey: { challenge: 'AQ', user: { id: 'AQ' } } }];
     if (path.endsWith('/passkeys')) return method === 'GET' ? [200, []] : [201, { id: 1, name: 'Laptop' }];
     if (path.endsWith('/login')) return [200, { username: 'owner' }];
@@ -252,7 +258,7 @@ test('a revoked session returns to login and an unavailable passkey leaves passw
 test('existing TOTP enrollment reveals its recovery code only when requested', async t => {
   mockApi(t, path => {
     if (path === settings) return [200, { username: 'owner', totpEnabled: true }];
-    if (path.endsWith('/passkeys')) return [200, []];
+    if (path.endsWith('/passkeys') || path === '/api/admin/v1/webhooks') return [200, []];
     return [200, { recoveryCode: 'current-code' }];
   });
   await open('/admin/settings');
@@ -296,8 +302,16 @@ function list(sites, params) {
   return [200, { items: sites.slice(start, start + limit), total: sites.length }];
 }
 
+function mockModeration(t, handle) {
+  mockApi(t, (path, method, body) => {
+    if (path === settings) return [200, { username: 'owner', webhooksEnabled: false }];
+    if (path === '/api/admin/v1/webhooks') return [200, []];
+    return handle(path, method, body);
+  });
+}
+
 test('moderation selection follows the visible page and clears on pagination, filters and search', async t => {
-  mockApi(t, path => {
+  mockModeration(t, path => {
     const params = new URL(path, 'https://owner.test').searchParams;
     const status = params.get('status');
     const sites = sampleSites.filter(site => status === 'all' || site.status === status);
@@ -331,7 +345,7 @@ test('moderation selection follows the visible page and clears on pagination, fi
 test('single and bulk moderation use the documented payloads, preserve failed selections and report actual changes', async t => {
   const mutations = [];
   let missing = false;
-  mockApi(t, (path, method, body) => {
+  mockModeration(t, (path, method, body) => {
     if (method === 'GET') {
       const params = new URL(path, 'https://owner.test').searchParams;
       const items = params.get('status') === 'deleted'
@@ -378,7 +392,7 @@ test('single and bulk moderation use the documented payloads, preserve failed se
 test('failed lists offer a localized retry and removing the last row on a page returns to the last available page', async t => {
   let sites = [...sampleSites.slice(0, 2)];
   let failed = true;
-  mockApi(t, (path, method) => {
+  mockModeration(t, (path, method) => {
     if (failed) {
       failed = false;
       return [500, { error: { code: 'INTERNAL_ERROR' } }];
@@ -401,7 +415,7 @@ test('failed lists offer a localized retry and removing the last row on a page r
 
 test('slow search results cannot replace newer matches or their selection', async t => {
   const slow = Promise.withResolvers();
-  mockApi(t, path => {
+  mockModeration(t, path => {
     const params = new URL(path, 'https://owner.test').searchParams;
     if (params.get('q') === 'Site') return slow.promise;
     return list(params.has('q') ? [sampleSites[0]] : sampleSites, params);
@@ -413,4 +427,145 @@ test('slow search results cannot replace newer matches or their selection', asyn
   await act(async () => slow.resolve([200, { items: sampleSites, total: 3 }]));
   assert.equal(select('#select-site-3').checked, true);
   assert.equal(select('#select-site-1'), null);
+});
+
+function mockDeployment(t, options = {}) {
+  let nextId = 3;
+  const state = { enabled: false, targets: [], dispatches: [], changed: true, ...options };
+  mockApi(t, async (path, method, body) => {
+    if (path === settings) return [200, { username: 'owner', totpEnabled: false, webhooksEnabled: state.enabled }];
+    if (path === settings + '/passkeys') return [200, []];
+    if (path === settings + '/webhooks') {
+      state.enabled = body.webhooksEnabled;
+      return [200, { webhooksEnabled: state.enabled }];
+    }
+    if (path.startsWith('/api/admin/v1/webhooks')) {
+      if (method === 'GET') return state.readTargets ? state.readTargets() : [200, state.targets];
+      const id = Number(path.split('/').at(-1));
+      if (method === 'DELETE') {
+        state.targets = state.targets.filter(target => target.id !== id);
+        return [204];
+      }
+      const current = state.targets.find(item => item.id === id);
+      const target = { id: current?.id || nextId++, name: body.name, hostname: body.url ? new URL(body.url).hostname : current.hostname };
+      state.targets = current ? state.targets.map(item => item.id === id ? target : item) : [...state.targets, target];
+      return state.writeTarget ? state.writeTarget(target) : [current ? 200 : 201, target];
+    }
+    if (path.startsWith('/api/admin/v1/sites?')) return [200, { items: sampleSites, total: 3 }];
+    if (path.startsWith('/api/admin/v1/site/')) return [200, { changedCount: Number(state.changed), approvedListChanged: state.changed }];
+    if (path === '/api/v1/logout') return [204];
+    assert.equal(path, '/api/admin/v1/deploy');
+    assert.deepEqual(body, {});
+    state.dispatches.push(state.targets.map(item => item.id));
+    return state.deliver ? state.deliver() : [200, { results: state.targets.map(target => ({ ...target, ok: true, httpStatus: 202 })) }];
+  });
+  return state;
+}
+
+test('webhook settings preserve URL secrets on rename and disable deployment when the last target is removed', async t => {
+  const state = mockDeployment(t);
+  await open('/admin/settings');
+  assert.equal(select('#deploy-now').disabled, true);
+  await click('#webhooks-enabled');
+  assert.equal(select('#webhook-warning').textContent, messages('en').noTargets);
+  await submit('#webhook-form', { name: 'Pages', url: 'https://example.test/path?token=private' });
+  assert.equal(select('#webhook-url').value, '');
+  assert.equal(select('#deploy-now').disabled, false);
+  assert.equal(select('#webhook-warning'), null);
+  assert.match(select('.webhook-list').textContent, /example.test/);
+  assert.doesNotMatch(select('.webhook-list').textContent, /private/);
+  await click('#edit-webhook-3');
+  assert.equal(select('#webhook-url').value, '');
+  await submit('#webhook-form', { name: 'Updated' });
+  const patch = calls.find(call => call.path.endsWith('/webhooks/3') && call.method === 'PATCH');
+  assert.deepEqual(patch.body, { name: 'Updated' });
+  await click('#edit-webhook-3');
+  await submit('#webhook-form', { name: 'Mirror', url: 'https://mirror.test/secret' });
+  assert.match(select('.webhook-list').textContent, /mirror.test/);
+  await click('#webhooks-enabled');
+  assert.equal(select('#deploy-now').disabled, true);
+  assert.equal(state.targets.length, 1);
+  await click('#webhooks-enabled');
+  await click('#remove-webhook-3');
+  assert.equal(select('#deploy-now').disabled, true);
+  assert.ok(select('#webhook-warning'));
+  assert.deepEqual(state.dispatches, []);
+});
+
+const deployTargets = [
+  { id: 1, name: 'Pages', hostname: 'pages.test' },
+  { id: 2, name: 'Mirror', hostname: 'mirror.test' },
+];
+
+test('committed publication changes offer deployment, dismissal sends nothing, and retry survives editing targets', async t => {
+  const state = mockDeployment(t, { enabled: false, targets: deployTargets });
+  await open('/admin');
+  await click('#approve-site-1');
+  assert.equal(select('#deployment-toast'), null);
+  state.enabled = true;
+  state.changed = false;
+  await click('#approve-site-1');
+  assert.equal(select('#deployment-toast'), null);
+  state.changed = true;
+  await click('#approve-site-1');
+  await click('#dismiss-deploy');
+  assert.equal(state.dispatches.length, 0);
+  await click('#approve-site-1');
+  state.deliver = () => [200, { results: [
+    { id: 1, name: 'Pages', ok: true, httpStatus: 200 },
+    { id: 2, name: 'Mirror', ok: false, httpStatus: 502, code: 'HTTP_ERROR' },
+  ] }];
+  await click('#confirm-deploy');
+  assert.match(select('#deployment-toast li').textContent, /Mirror.*#2.*502/);
+  await click('a[href="/admin/settings"]');
+  assert.ok(select('#retry-deploy'));
+  await click('#remove-webhook-2');
+  await submit('#webhook-form', { name: 'New destination', url: 'https://publish.test/' });
+  state.deliver = null;
+  await click('#retry-deploy');
+  assert.deepEqual(state.dispatches, [[1, 2], [1, 3]]);
+  assert.equal(select('#deployment-toast h2').textContent, messages('en').deploySuccess);
+  await click('#logout');
+  assert.equal(select('#deployment-toast'), null);
+});
+
+test('a moderation change during an older delivery preserves its confirmation and the earlier outcome', async t => {
+  const delivery = Promise.withResolvers();
+  const state = mockDeployment(t, { enabled: true, targets: deployTargets, deliver: () => delivery.promise });
+  await open('/admin');
+  await click('#deploy-now');
+  await click('#approve-site-1');
+  await act(async () => delivery.resolve([200, { results: [{ id: 1, name: 'Pages', ok: false, code: 'TIMEOUT', httpStatus: null }] }]));
+  assert.ok(select('#retry-deploy'));
+  assert.match(select('#deployment-toast').textContent, /Timed out/);
+  state.deliver = null;
+  await click('#retry-deploy');
+  assert.ok(select('#confirm-deploy'));
+  assert.match(select('#deployment-toast').textContent, /All webhooks accepted/);
+  await click('#confirm-deploy');
+  assert.equal(state.dispatches.length, 3);
+  assert.equal(select('#confirm-deploy'), null);
+});
+
+test('webhook writes recover after an overlapping configuration failure and failed delivery can be dismissed while refresh is pending', async t => {
+  const write = Promise.withResolvers();
+  const state = mockDeployment(t, { enabled: true, targets: deployTargets, writeTarget: () => write.promise });
+  await open('/admin/settings');
+  await click('#edit-webhook-1');
+  await submit('#webhook-form', { name: 'Renamed' });
+  state.readTargets = () => { throw new Error('offline'); };
+  state.deliver = () => { throw new Error('lost response'); };
+  await click('#deploy-now');
+  assert.equal(select('#deploy-now').disabled, true);
+  assert.ok(select('#webhook-settings [role=alert]'));
+  state.readTargets = null;
+  await act(async () => write.resolve([200, state.targets[0]]));
+  assert.match(select('.webhook-list').textContent, /Renamed/);
+  const delayed = Promise.withResolvers();
+  state.readTargets = () => delayed.promise;
+  await click('#retry-deploy');
+  assert.equal(select('#dismiss-deploy').disabled, false);
+  await click('#dismiss-deploy');
+  assert.equal(select('#deployment-toast'), null);
+  await act(async () => delayed.resolve([200, state.targets]));
 });
