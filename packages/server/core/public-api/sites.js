@@ -13,8 +13,9 @@ export function approvedSites(database, env) {
   let resetAt = 0;
   let count = 0;
   let cached;
+  let generation = 0;
 
-  return async function list(request) {
+  async function list(request) {
     const bearer = /^Bearer +([^\s]+)$/i.exec(request.headers.get('authorization') ?? '');
     if (!expected || !bearer || !timingSafeEqual(expected, digest(bearer[1]))) {
       return Response.json({ error: { code: 'UNAUTHENTICATED', message: 'A valid build secret is required.' } }, {
@@ -28,12 +29,14 @@ export function approvedSites(database, env) {
     }
     if (count >= limit) throw new HttpError(429, 'RATE_LIMITED', 'Try again later.');
     count++;
-    if (cached) {
+    const entry = cached;
+    if (entry) {
       const [row] = await database.query('SELECT sites_revision FROM settings WHERE id = 1');
-      if (BigInt(row.sites_revision) === cached.revision) return Response.json(cached.sites);
+      if (entry === cached && BigInt(row.sites_revision) === entry.revision) return Response.json(entry.sites);
     }
 
     // One statement sees the revision and its members in the same committed snapshot.
+    const started = generation;
     const rows = await database.query(`SELECT settings.sites_revision, s.id, s.site_name, s.site_description, s.site_url, s.favicon_url
       FROM settings LEFT JOIN sites s ON s.is_approved = TRUE AND s.deleted_at IS NULL
       WHERE settings.id = 1 ORDER BY s.id ASC`);
@@ -42,7 +45,12 @@ export function approvedSites(database, env) {
       siteName: row.site_name, siteDescription: row.site_description,
       siteUrl: row.site_url.toString(), faviconUrl: row.favicon_url.toString(),
     }));
-    if (!cached || revision >= cached.revision) cached = { revision, sites };
+    if (started === generation && (!cached || revision >= cached.revision)) cached = { revision, sites };
     return Response.json(sites);
+  }
+  list.invalidate = () => {
+    generation++;
+    cached = undefined;
   };
+  return list;
 }

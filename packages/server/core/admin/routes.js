@@ -2,6 +2,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { HttpError, readJson, invalidField } from '../http.js';
+import { listSites, moderationTargets, moderateSites } from './moderation.js';
 import { accountSettings, noContent, passwordLogin } from './account.js';
 import { authenticatePasskey, passkeyOptions } from './passkeys.js';
 import { cookie, cookieToken, digest, hashPassword, invalidCredentials, notFound, opaque, textField } from './security.js';
@@ -54,7 +55,7 @@ async function servePage(path, db, request, clock, readAsset) {
   return page;
 }
 
-export function adminRoutes(database, env, { now: clock = Date.now, readAsset = async () => null } = {}) {
+export function adminRoutes(database, env, { now: clock = Date.now, readAsset = async () => null, invalidateSites } = {}) {
   const origin = configuredOrigin(env);
   let attempts = 0;
   let reset = 0;
@@ -85,7 +86,9 @@ export function adminRoutes(database, env, { now: clock = Date.now, readAsset = 
     // registration eligibility before exposing validation errors.
     let body;
     let inputError;
-    if (['POST', 'PATCH'].includes(method) && path !== logout) {
+    const endpoint = path.slice(adminPrefix.length);
+    const singleSitePatch = protectedApi && method === 'PATCH' && /^\/site\/(approve|restore)\/[^/]+$/.test(endpoint);
+    if (['POST', 'PATCH'].includes(method) && !singleSitePatch && path !== logout) {
       try {
         body = await readJson(request);
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalidField('body', 'Send a JSON object.');
@@ -93,8 +96,10 @@ export function adminRoutes(database, env, { now: clock = Date.now, readAsset = 
         inputError = error;
       }
     }
+    let publishedChanged = false;
     const result = await database.transaction(async ({ query }) => {
-      if (path === registration) await query('SELECT id FROM settings WHERE id = 1 FOR UPDATE');
+      // Registration and authenticated writes take installation and account locks in the same order.
+      if (path === registration || (protectedApi && method !== 'GET')) await query('SELECT id FROM settings WHERE id = 1 FOR UPDATE');
       // The installation has one admin. Lock this row first for every account operation,
       // including session renewal, key enrollment and completion of one-time flows.
       const [admin] = await query('SELECT * FROM admins WHERE id = 1 FOR UPDATE');
@@ -138,7 +143,13 @@ export function adminRoutes(database, env, { now: clock = Date.now, readAsset = 
       if (method === 'GET' && path === adminPrefix + '/session') return Response.json({ username: admin.username });
       await query('SAVEPOINT admin_action');
       try {
-        return await accountSettings(ctx, method + ' ' + path.slice(adminPrefix.length), body);
+        if (method === 'GET' && endpoint === '/sites') return await listSites(ctx);
+        if (endpoint === '/site' || endpoint.startsWith('/site/')) {
+          const outcome = await moderateSites(ctx, moderationTargets(method, endpoint, request, body));
+          publishedChanged = outcome.approvedListChanged;
+          return Response.json(outcome);
+        }
+        return await accountSettings(ctx, method + ' ' + endpoint, body);
       } catch (error) {
         if (!(error instanceof HttpError)) throw error;
         await query('ROLLBACK TO SAVEPOINT admin_action');
@@ -146,6 +157,7 @@ export function adminRoutes(database, env, { now: clock = Date.now, readAsset = 
       }
     });
     if (result instanceof HttpError) throw result;
+    if (publishedChanged) invalidateSites();
     return result;
   };
 }

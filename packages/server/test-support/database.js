@@ -8,7 +8,7 @@ export async function freshDatabase(t, source) {
   const root = openDatabase(databaseConfig({ DATABASE_URL: source }));
   const name = 'blogroll_test_' + randomUUID().replaceAll('-', '');
   try {
-    await root.query('CREATE DATABASE ' + name + (root.dialect === 'postgres' ? " ENCODING 'UTF8' TEMPLATE template0" : ''));
+    await root.query('CREATE DATABASE ' + name + (root.dialect === 'postgres' ? " ENCODING 'UTF8' LOCALE 'C' TEMPLATE template0" : ''));
   } catch (error) {
     await root.close();
     throw error;

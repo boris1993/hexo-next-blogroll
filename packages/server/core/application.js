@@ -5,6 +5,7 @@ import { openDatabase } from './database/adapter.js';
 import { migrate } from './database/migrate.js';
 import { errorResponse } from './http.js';
 import { submit } from './public-api/submit.js';
+import { runMaintenance } from './maintenance.js';
 import { adminRoutes } from './admin/routes.js';
 import { approvedSites } from './public-api/sites.js';
 
@@ -14,8 +15,8 @@ export async function createApplication(env, dependencies = {}) {
   let list;
   let admin;
   try {
-    admin = adminRoutes(database, env, dependencies);
     list = approvedSites(database, env);
+    admin = adminRoutes(database, env, { ...dependencies, invalidateSites: list.invalidate });
     await migrate(database);
   } catch (error) {
     await database.close();
@@ -46,6 +47,7 @@ export async function createApplication(env, dependencies = {}) {
       response.headers.set('cache-control', 'no-store');
       return response;
     },
+    maintain: () => runMaintenance(database, dependencies.now?.() ?? Date.now()),
     close: database.close,
   };
 }

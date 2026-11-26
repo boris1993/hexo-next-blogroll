@@ -34,9 +34,19 @@ export async function startServer(env = process.env, dependencies) {
     await app.close();
     throw error;
   }
+  let running;
+  function maintain() {
+    running ??= app.maintain().catch(() => console.error('Scheduled database cleanup failed')).finally(() => { running = null; });
+    return running;
+  }
+  await maintain();
+  const interval = setInterval(maintain, 60 * 60 * 1000);
+  interval.unref();
   return {
-    server, database: app.database,
+    maintain, server, database: app.database,
     async close() {
+      clearInterval(interval);
+      await running;
       await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
       await app.close();
     },
