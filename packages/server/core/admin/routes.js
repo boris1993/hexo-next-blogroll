@@ -2,6 +2,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { HttpError, readJson, invalidField } from '../http.js';
+import { webhookSettings, deploymentTargets, dispatch } from './webhooks.js';
 import { listSites, moderationTargets, moderateSites } from './moderation.js';
 import { accountSettings, noContent, passwordLogin } from './account.js';
 import { authenticatePasskey, passkeyOptions } from './passkeys.js';
@@ -55,7 +56,7 @@ async function servePage(path, db, request, clock, readAsset) {
   return page;
 }
 
-export function adminRoutes(database, env, { now: clock = Date.now, readAsset = async () => null, invalidateSites } = {}) {
+export function adminRoutes(database, env, { now: clock = Date.now, readAsset = async () => null, invalidateSites, fetch = globalThis.fetch } = {}) {
   const origin = configuredOrigin(env);
   let attempts = 0;
   let reset = 0;
@@ -97,14 +98,15 @@ export function adminRoutes(database, env, { now: clock = Date.now, readAsset = 
       }
     }
     let publishedChanged = false;
-    const result = await database.transaction(async ({ query }) => {
+    let deployment;
+    const result = await database.transaction(async ({ query, dialect }) => {
       // Registration and authenticated writes take installation and account locks in the same order.
       if (path === registration || (protectedApi && method !== 'GET')) await query('SELECT id FROM settings WHERE id = 1 FOR UPDATE');
       // The installation has one admin. Lock this row first for every account operation,
       // including session renewal, key enrollment and completion of one-time flows.
       const [admin] = await query('SELECT * FROM admins WHERE id = 1 FOR UPDATE');
       const now = clock();
-      const ctx = { query, admin, now, session, request, env, origin };
+      const ctx = { query, dialect, admin, now, session, request, env, origin };
       if (path === registration) {
         if (admin) throw notFound();
         if (inputError) throw inputError;
@@ -143,6 +145,13 @@ export function adminRoutes(database, env, { now: clock = Date.now, readAsset = 
       if (method === 'GET' && path === adminPrefix + '/session') return Response.json({ username: admin.username });
       await query('SAVEPOINT admin_action');
       try {
+        if (endpoint === '/deploy' && method === 'POST') {
+          deployment = await deploymentTargets(query, body);
+          return;
+        }
+        if (endpoint === '/settings/webhooks' || endpoint === '/webhooks' || endpoint.startsWith('/webhooks/')) {
+          return await webhookSettings(ctx, method, endpoint, body);
+        }
         if (method === 'GET' && endpoint === '/sites') return await listSites(ctx);
         if (endpoint === '/site' || endpoint.startsWith('/site/')) {
           const outcome = await moderateSites(ctx, moderationTargets(method, endpoint, request, body));
@@ -158,6 +167,7 @@ export function adminRoutes(database, env, { now: clock = Date.now, readAsset = 
     });
     if (result instanceof HttpError) throw result;
     if (publishedChanged) invalidateSites();
+    if (deployment) return dispatch(deployment, fetch);
     return result;
   };
 }
