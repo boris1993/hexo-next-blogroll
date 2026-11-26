@@ -4,15 +4,12 @@ The plugin adds a link exchange form and build-time blogroll entries to a Hexo s
 
 ## Set up the server
 
-Use an empty MySQL or PostgreSQL database. The database account needs privileges to apply the schema and read or write its tables. The server applies pending migrations before serving requests. See [database requirements](DATABASE_SCHEMA.md#startup-and-migrations).
+Use an empty MySQL or PostgreSQL database for a new installation. The database account needs privileges to apply the schema and read or write its tables. The server applies pending migrations and creates its keys before serving requests. See [database requirements](DATABASE_SCHEMA.md#startup-and-migrations).
 
 | Environment variable | Value |
 | --- | --- |
 | `DATABASE_URL` | `postgresql://user:password@host/database` or `mysql://user:password@host/database`. Add `?sslmode=verify-full` when the connection requires certificate-verified TLS. |
-| `ADMIN_ORIGIN` | Public HTTPS origin of the portal, including a port if applicable. For local development, use `http://localhost:3000`. |
-| `BLOGROLL_BUILD_SECRET` | Random shared secret supplied to the server and to the Hexo build environment. |
 | `TURNSTILE_SECRET_KEY` | Secret key for the Cloudflare Turnstile widget used by NexT. |
-| `TOTP_ENCRYPTION_KEY` | Persistent base64 value from `openssl rand -base64 32`, shared by all service instances. |
 
 For a local server, export the settings and run the following from the repository root with Node 24.22.1 or later in the 24.x series and pnpm 12.21.0.
 
@@ -22,7 +19,9 @@ pnpm --dir packages/server build
 pnpm --dir packages/server start
 ```
 
-Open `/admin/login` on the configured origin to create the first admin account. The portal prompts for sign-in after registration.
+Open `http://localhost:3000` to create the first admin account. The portal prompts for sign-in after registration.
+
+Before upgrading, stop all old server instances. Keep their `BLOGROLL_BUILD_SECRET` and `TOTP_ENCRYPTION_KEY` in place for the first successful startup so any existing build key and authenticator enrollment can be imported. Run the upgraded version everywhere before resetting the build key. You can remove those two server variables and `ADMIN_ORIGIN` after verifying sign-in and a Hexo build. Keep database backups private because they contain the automatically managed keys.
 
 ### Docker
 
@@ -30,10 +29,20 @@ Build and run the image from the repository root. Put the server settings in an 
 
 ```sh
 docker build -f packages/server/Dockerfile -t hexo-next-blogroll .
-docker run --rm --env-file .env -p 127.0.0.1:3000:3000 hexo-next-blogroll
+docker run --rm --env-file .env -e NODE_ENV=development -p 127.0.0.1:3000:3000 hexo-next-blogroll
 ```
 
-For production, terminate HTTPS at a reverse proxy and set `ADMIN_ORIGIN` to that public origin. For an HTTP-only local smoke test, also pass `-e NODE_ENV=development` to `docker run`. The service runs trash and credential cleanup at startup and hourly.
+If your Docker engine forwards the published port through its bridge gateway and the app returns `403`, add that gateway's IP to `TRUSTED_PROXY_IPS` for the local container. For native local development, run the server directly as shown above.
+
+For production, keep the application port private and have your HTTPS proxy connect from a fixed address. Set `TRUSTED_PROXY_IPS` to the proxy address as seen by the application, for example `172.28.0.2` for a proxy at that address on the same private Docker network. For a dual-stack connection, list the proxy's exact IPv4 and IPv6 addresses separated by a comma. Configure the proxy to accept requests for your admin hostname and reject unmatched hostnames. The HTTPS server block in Nginx can use the following location, where `blogroll` is the application container name. The service runs trash and credential cleanup at startup and hourly.
+
+```nginx
+location / {
+    proxy_pass http://blogroll:3000;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
 
 ### Vercel
 
@@ -45,7 +54,7 @@ Add the server settings and a random `CRON_SECRET` to the project environment. T
 
 Build the portal with `pnpm --dir packages/server build`. Create a Hyperdrive configuration with query caching disabled for the external MySQL or PostgreSQL database, then put its ID in the Wrangler configuration. The Worker reads its connection from `HYPERDRIVE`. Wrangler binds the built portal as `ASSETS` and configures hourly cleanup. MySQL origins must enable `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` globally. [Wrangler configuration](packages/server/cloudflare/wrangler.jsonc) · [Hyperdrive cache configuration](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/#disable-caching)
 
-Set `ADMIN_ORIGIN` to the Worker HTTPS origin and set `BLOGROLL_BUILD_SECRET`, `TURNSTILE_SECRET_KEY`, and `TOTP_ENCRYPTION_KEY` as Worker secrets. Deploy with `wrangler deploy --config packages/server/cloudflare/wrangler.jsonc`. The configuration uses a paid Workers CPU budget for Argon2id password hashing. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
+Set `TURNSTILE_SECRET_KEY` as a Worker secret. Deploy with `wrangler deploy --config packages/server/cloudflare/wrangler.jsonc`. The configuration uses a paid Workers CPU budget for Argon2id password hashing. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
 
 ## Connect a NexT site
 
@@ -73,7 +82,7 @@ Example | https://example.com/ | A manual link | https://example.com/favicon.ico
 {% blogroll_submit_form %}
 ```
 
-Set the shared `BLOGROLL_BUILD_SECRET` in the Hexo build environment and run `pnpm exec hexo generate --bail`. Keep both server secrets and the build secret out of the theme configuration and published site files.
+In the admin portal, open **Settings → Build secret**, then click **Show** and **Copy**. Paste the value into a secret named `BLOGROLL_BUILD_SECRET` in your Hexo build environment. On GitHub Actions, add it under **Settings → Secrets and variables → Actions** and pass it to the build step as `BLOGROLL_BUILD_SECRET`. Run `pnpm exec hexo generate --bail` with that environment variable available to Hexo. Keep the key out of the theme configuration and published files. If you reset the key, copy the new value before building again.
 
 ## Run tests
 

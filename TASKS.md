@@ -136,5 +136,14 @@ The Docker image passed restart, cache and cleanup checks against PostgreSQL. Ch
 
 Vercel CLI local mode and the standalone production function passed asset, API, revision and protected cleanup checks against MySQL. Wrangler local workerd passed the corresponding checks against both database engines, including the scheduled handler. These checks exercised local runtimes and production packaging. Hosted Vercel suspension and hosted Hyperdrive were outside the test environment.
 
+## 8. Simplify admin setup and link moderation
+
+- [x] `server_fullstack` Route from the service root, derive trusted origins, and accept 6 to 128 Unicode code points for new passwords.
+- [x] `server_fullstack` Generate and store installation keys, migrate legacy keys, and expose authenticated build key controls with cross-instance invalidation.
+- [x] `server_fullstack` Update localized labels, build key controls, eligible moderation actions and bottom-right results.
+- [x] `reviewer` Verify the deployment trust boundary, upgrade behavior, browser workflows and an actual NexT build with the reset key.
+
+The integrated suite passed 396 tests with 95.65% branch coverage and no skips, including MySQL, PostgreSQL and local Wrangler runs. Docker with HTTPS Nginx and Vercel local mode exercised the root redirect, sign-in, trusted origin and key reset. Chromium covered localized moderation and key controls, and Firefox's built-in password manager filled a six-character password. NexT builds verified the new key and rejection of the old key on a separate warmed instance and after restart.
+
 Run `pnpm --dir packages/plugin test` for plugin changes and the server package's scoped tests once available.
 The main agent runs `pnpm test` for the integrated change and checks the 80% branch coverage target.

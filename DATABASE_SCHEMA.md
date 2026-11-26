@@ -109,6 +109,18 @@ If the cache is unavailable, serve a fresh database read.
 Webhook dispatch takes place outside the site transaction.
 The portal stores theme and language preferences in the browser.
 
+## `installation_secrets`
+
+| Column | Type | Constraints and meaning |
+|---|---|---|
+| `id` | Small integer | Primary key constrained to `1`. |
+| `build_secret` | MySQL `MEDIUMTEXT` or PostgreSQL `text` | Current bearer secret, readable and replaceable only by the authenticated admin. New values encode 32 random bytes in base64url. |
+| `totp_encryption_key` | Binary data | A persistent 32-byte AES-256-GCM key used only by the service. |
+
+Migration 2 initializes the installation row under the migration lock. On upgrade, import a usable legacy build secret and validate the legacy TOTP key against any existing enrollment before persisting it. An invalid or missing legacy TOTP key leaves the enrollment intact and the upgrade unready. Incomplete TOTP setup can be restarted after upgrade.
+
+Read the committed build secret on each authenticated-list request before consulting the published-list cache. Reset replaces the build secret atomically and leaves the published-list revision and TOTP key intact. Back up the database as sensitive data because it contains this key and the encrypted authenticator seeds.
+
 ## `admins`
 
 | Column                 | Type                       | Constraints and meaning                                               |
@@ -146,7 +158,7 @@ Expired rows can be pruned independently of expiry enforcement.
 | Column             | Type              | Constraints and meaning                                                                                                        |
 |--------------------|-------------------|--------------------------------------------------------------------------------------------------------------------------------|
 | `admin_id`         | Admin foreign key | Primary key. The row exists only for confirmed enrollment.                                                                     |
-| `secret_encrypted` | Binary data       | TOTP seed protected with authenticated encryption and a server-held key. Store the nonce and key metadata with the ciphertext. |
+| `secret_encrypted` | Binary data       | TOTP seed protected with AES-256-GCM and the installation key. Store the nonce and format metadata with the ciphertext. |
 | `last_used_step`   | 64-bit integer    | Time step of the last accepted code. Initialize on enrollment confirmation.                                                    |
 | `recovery_code`    | Text              | One current cryptographically random code, stored in plaintext and viewable in authenticated settings. Compare exactly.        |
 

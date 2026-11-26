@@ -86,7 +86,7 @@ Only perform the link generation when the plugin is enabled and the tag is inser
 When generating, fetch only once and replace the tag with generation result in memory, leave the source file untouched.
 Should always fetch from the remote API when generating even when `hexo clean` is not called or the blogroll page source code has no change.
 The generator should fail when failed to fetch from server. Stop the build when the root of response is not an array, or when the response can't be parsed.
-The remote API is protected by a shared secret. The secret should be injected dynamically (GitHub Actions secret, environment variable, etc.) during build phase.
+The service generates the build secret. In the admin settings, the site owner copies it into `BLOGROLL_BUILD_SECRET` in the Hexo build environment, such as a GitHub Actions secret. Keep the value out of theme configuration and published files.
 During the development phase, `fixture.json` can be used as a mocked data source.
 
 Site links to be generated will be fetched from the API provided by the `server` package.
@@ -110,6 +110,11 @@ Description of each configuration item:
 
 The server package is a monolithic web application that includes the admin panel and the versioned APIs.
 It serves the admin panel, their static assets, and the APIs from the same origin.
+Opening `/` redirects to `/admin`, which routes to registration, login, or link management according to account and session state.
+Derive the public origin from trusted request information. Use the platform request URL on Vercel and Cloudflare, and use the connection and validated host on Node.
+Trust reverse proxy headers only from explicitly trusted peers using headers overwritten by the proxy. Allow HTTP only on development loopback addresses.
+Use the derived origin for same-origin write checks, HTTPS session cookies and Passkey verification.
+Automate configuration that the service can safely handle. When someone must act, say where to click, what to copy and where to paste it. Use terms a first-time site owner can understand.
 For each supported deployment target, the admin panel and the APIs are released and deployed together as one application.
 
 It will provide the following versioned APIs:
@@ -132,7 +137,7 @@ It will provide the following versioned APIs:
   - Links should be cached for reducing database operations
   - Links returned should be ordered by ID ascending
   - This API should be protected by a shared secret, secret is passed as a bearer token in the `Authorization` header
-  - Strictly check the shared secret before returning anything
+  - Check the current database-backed build secret before serving every request, including cache hits. A reset takes effect across instances after commit.
   - This API should be throttled (by the backend service itself, or leverage the deployment platform)
   - When cache should be invalidated, strictly invalidates cache before calling webhooks
 - `POST /api/v1/register`: admin API for registering the admin user.
@@ -163,6 +168,7 @@ When the list of approved links changed, strictly confirms the transaction submi
 then invalidating the cache, finally ask for triggering webhook.
 
 On the first time startup, the admin panel should ask for the initial username & password combination for the admin user.
+Registration and password changes accept 6 to 128 Unicode code points on one line, including spaces. Apply the same length rules in the UI and API and preserve password-manager autofill.
 The admin register page should only appear when there's no user in the database, otherwise redirect to the login page.
 This can also be used as a way to recover access when the admin forgot the credentials - ask the user delete the user from database to trigger the admin user initialization.
 Delete the registered TOTP, recovery code, Passkeys and revoke all sessions when there's no user found in database.
@@ -172,9 +178,14 @@ The login form should be compatible with autofill with password managers (1Passw
 By design, there should be only one user in the database, which is the admin.
 
 There should be 2 pages in the admin panel, one is the link management, another one is the settings page.
+Use “Manage links” and “Settings” in English, “友情链接管理” and “设置” in Simplified Chinese, and “友情連結管理” and “設定” in Traditional Chinese. Apply these labels to navigation, headings and browser titles.
+Enable approval only for pending live rows, deletion for live rows, and restoration for trash rows. Bulk controls act on the eligible subset of the selection.
+Show a short bottom-right result toast using the operation and actual changed count. Keep persistent deployment confirmation and retry prompts separate from these results so neither replaces the other.
 In the link management page, admin can view links stored in the database. Links should be displayed in a table with pagination.
 Admin can do fuzzy search, can filter by the state (all, pending review, approved, deleted). Filtering `all` items shouldn't contain deleted items.
 In the settings page, admin can update the password, setup or remove TOTP and Passkeys, and can manage the webhooks.
+Generate and persist independent installation-level keys for Hexo builds and TOTP encryption. Reuse them across restarts and replicas. Authenticated settings can reveal, copy and reset only the build key. A reset replaces it immediately and the interface explains how to update the build environment.
+Encrypt TOTP seeds with the installation key using AES-256-GCM. Protect database backups as sensitive data because they contain both the key and ciphertext. During upgrade, import a usable legacy build key and verify the legacy TOTP key against any active enrollment before importing it. If verification fails, preserve the existing enrollment and report an actionable migration error.
 A recovery code should be generated when TOTP is enabled and stored as plain text in database.
 Admin user must provide the current TOTP code when removing TOTP, and only remove TOTP when the code is correct.
 Admin can view and re-generate the recovery code in the settings page.
@@ -238,6 +249,7 @@ Can build wrapper if needed. For example:
 - Name files `*.test.js` and place them in the matching feature directory under `test/`
 - Use jsdom for browser behavior and `test/integration/lifecycle.test.js` for Hexo and NexT generation behavior
 - Add focused regression cases for behavior changes
+- Exercise fresh and upgraded databases on both engines, concurrent startup, safe origin detection on each adapter, key reset across warmed instances, and TOTP without manual key setup. Include rejected proxy spoofing, password length boundaries, three-language UI and a NexT build with a reset key.
 - Tests should cover at least 80% of the branches
 - Tests should be scoped (e.g. `plugin:test`, `server:test`)
 - Design tests based on situations that might occur in real life, don't over-design, don't over-protect

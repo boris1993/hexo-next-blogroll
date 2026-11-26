@@ -1,7 +1,7 @@
 # HTTP API v1
 
 The Hexo form, the generator and the admin portal use the contracts below.
-Paths are relative to the configured server origin.
+Paths are relative to the origin serving the API.
 See [AGENTS.md](AGENTS.md) for the project design and [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for persistence and transactions.
 
 ## Wire conventions
@@ -96,8 +96,8 @@ Check the build bearer secret on every request, including cache hits.
 A missing or invalid secret returns `401 UNAUTHENTICATED` with `WWW-Authenticate: Bearer`.
 The service limits each running instance to 60 authenticated requests per minute by default.
 Set `BLOGROLL_SITES_LIMIT_PER_MINUTE` to change that limit.
-Set `BLOGROLL_BUILD_SECRET` to the same value on the server and in the build environment.
-The build reads the secret at generation time.
+The service generates and persists its build secret. Copy it from Settings into `BLOGROLL_BUILD_SECRET` in the Hexo build environment. The build reads it at generation time.
+A reset makes the old secret invalid for subsequent requests, including requests to other instances with a warm published list.
 
 Return `200` with a bare array of approved, non-deleted sites in ascending database ID order.
 An empty result is `[]`.
@@ -120,9 +120,9 @@ An empty array generates zero entries at the marker.
 
 ## Admin registration and sign-in
 
-Set `ADMIN_ORIGIN` to the origin that serves the portal and its APIs, including a non-default port when applicable.
-Use HTTPS in production. Local development may use an HTTP loopback origin.
-The service uses this origin when checking admin requests and deriving the WebAuthn relying party ID.
+`GET /` redirects to `/admin`. The admin routes then select registration, login or link management based on the account and session.
+The service derives the public origin from the platform request URL or the Node connection and validated host, using forwarded protocol only from a trusted reverse proxy.
+Use HTTPS in production. Local development may use an HTTP loopback origin. The service checks browser writes against the derived origin and uses it for session cookie security and the WebAuthn relying party ID.
 Use `http://localhost` with the development port to test passkeys. Passkey options return `503 PASSKEY_UNAVAILABLE` when the origin uses a literal IP address.
 
 | Method and path                      | Request                                            | Success                                                                                           |
@@ -141,7 +141,7 @@ The login page redirects an authenticated admin to link management and otherwise
 Deleting the admin row reopens registration.
 
 Usernames are trimmed, case-sensitive and 1 to 64 Unicode code points.
-New passwords accept 15 to 128 Unicode code points, including spaces.
+New passwords accept 6 to 128 Unicode code points in one line, including spaces. The six-character minimum is a project requirement.
 Preserve spaces and hash the password with Argon2id.
 The same rules apply on password change.
 [NIST password requirements](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver) · [Argon2](https://www.rfc-editor.org/rfc/rfc9106.html)
@@ -246,7 +246,7 @@ The manual deploy button uses the same endpoint.
 
 ## Account settings
 
-Set `TOTP_ENCRYPTION_KEY` to 32 random bytes encoded in base64. Keep the same key across service instances and restarts so existing TOTP enrollments remain usable.
+The service initializes the TOTP encryption key automatically and shares it between instances through the database.
 
 All routes in this section are relative to `/api/admin/v1`.
 Successful WebAuthn options responses have the shape `{"flowId":"…","publicKey":{…}}`.
@@ -258,6 +258,8 @@ Verify the challenge, expected origin, RP ID, user verification and credential o
 | Method and path                     | Request                                                                                               | Success                                                                                            |
 |-------------------------------------|-------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
 | `GET /settings`                     | No body                                                                                               | `200 {"username":"alice","totpEnabled":false,"webhooksEnabled":false}`                             |
+| `GET /settings/build-secret`        | No body                                                                                               | `200 {"secret":"…"}`. Reveals the current build secret to the authenticated admin. |
+| `POST /settings/build-secret/reset` | `{}`                                                                                                  | `200 {"secret":"…"}`. Atomically replaces the current build secret. |
 | `PATCH /settings/password`          | `currentPassword`, `newPassword`                                                                      | `204`. Verify the current password, update its hash and revoke other sessions.                     |
 | `POST /settings/totp/setup`         | `{}`                                                                                                  | `200` with `flowId` and `otpauthUri` for a QR code or manual entry. Enrollment is pending.         |
 | `POST /settings/totp/confirm`       | `flowId`, `totpCode`                                                                                  | `200 {"recoveryCode":"…"}`. Verify the code, activate TOTP and issue one recovery code atomically. |

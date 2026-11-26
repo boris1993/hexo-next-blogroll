@@ -131,6 +131,14 @@ From a NexT test site, submit a link, approve it in the panel and run `pnpm exec
 Delete the link and generate again without cleaning, then restore it and repeat.
 Check that only the generated entry disappears and reappears.
 
+## 8. Simplify admin setup and link moderation
+
+Open the service root in each runtime and follow the redirects through registration, login and link management. Verify password length boundaries and that proxy metadata from an untrusted peer cannot affect admin origin checks.
+
+Exercise a fresh database and a legacy upgrade on both engines. Verify automatic key initialization under concurrent startup, preserved authenticator enrollment, and rejection of the previous build key after a reset even when another instance has cached links. Generate the NexT site with the new key and check that the published files omit it.
+
+Check localized titles, eligible row and batch actions, and operation-specific bottom-right messages. Show a moderation result and a persistent deployment prompt together.
+
 ## Working with subagents
 
 Delegate an independent outcome with its file ownership, contract section and acceptance check.
