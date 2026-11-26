@@ -2,15 +2,13 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { randomBytes } from 'node:crypto';
 import { URI } from 'otpauth';
 import { testAuthenticator } from '../../test-support/authenticator.js';
 import { freshDatabase } from '../../test-support/database.js';
 import { startServer } from '../../index.js';
 
-const origin = 'https://owner.example';
-const password = '  Initial password with spaces  ';
-const replacement = '  New owner password with spaces  ';
+const password = ' 😀😀😀😀 ';
+const replacement = '😀'.repeat(126) + '  ';
 const firstCookie = response => response.headers.getSetCookie()[0]?.split(';')[0];
 const username = 'Owner';
 const valid = { method: 'password', username, password };
@@ -21,16 +19,17 @@ for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
   test(`${type} protects the portal, renews sessions and rotates account credentials atomically`, { skip: !source }, async t => {
     const { env } = await freshDatabase(t, source);
-    Object.assign(env, { ADMIN_ORIGIN: origin, TOTP_ENCRYPTION_KEY: randomBytes(32).toString('base64') });
+    env.TRUSTED_PROXY_IPS = '127.0.0.1';
     let now = Date.now();
     const service = await startServer(env, {
       now: () => now,
       readAsset: async path => new Response(path, { headers: { 'content-type': 'text/html' } }),
     });
-    const base = 'http://127.0.0.1:' + service.server.address().port;
+    const base = 'http://localhost:' + service.server.address().port;
+    const origin = base.replace('http:', 'https:');
     const db = service.database;
     const request = (method, path, body, session, from = origin) => fetch(base + path, {
-      method, redirect: 'manual', headers: { origin: from, 'content-type': 'application/json', cookie: session ?? '' },
+      method, redirect: 'manual', headers: { origin: from, 'x-forwarded-proto': 'https', 'content-type': 'application/json', cookie: session ?? '' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const post = (path, body, session) => request('POST', path, body, session);
@@ -49,12 +48,17 @@ for (const type of ['MYSQL', 'PG']) {
     }
     const login = (body = valid) => post('/api/v1/login', body);
     try {
+      assert.equal((await get('/')).headers.get('location'), '/admin');
       assert.equal((await get('/admin/login')).headers.get('location'), '/admin/register');
       assert.equal(await (await get('/admin/register')).text(), 'index.html');
       assert.equal(await (await get('/admin/assets/app.js')).text(), 'assets/app.js');
       await error(get(settings), 401, 'UNAUTHENTICATED');
+      await error(get(settings + '/build-secret'), 401, 'UNAUTHENTICATED');
+      await error(post(settings + '/build-secret/reset', {}), 401, 'UNAUTHENTICATED');
       await error(request('POST', '/api/v1/register', {}, null, 'https://other.example'), 403, 'ORIGIN_DENIED');
-      await error(post('/api/v1/register', { username, password: 'short' }), 400, 'INVALID_FIELD');
+      await error(post('/api/v1/register', { username, password: '😀'.repeat(5) }), 400, 'INVALID_FIELD');
+      await error(post('/api/v1/register', { username, password: '😀'.repeat(129) }), 400, 'INVALID_FIELD');
+      await error(post('/api/v1/register', { username, password: 'one\ntwo' }), 400, 'INVALID_FIELD');
       const pair = await Promise.all([1, 2].map(() => post('/api/v1/register', { username: ' Owner ', password })));
       assert.deepEqual(pair.map(r => r.status).sort(), [201, 404]);
       await error(post('/api/v1/register', {}), 404, 'NOT_FOUND');
@@ -84,6 +88,7 @@ for (const type of ['MYSQL', 'PG']) {
       assert.deepEqual(await json(session(a)), { username });
       const other = firstCookie(await login());
       await error(request('PATCH', settings + '/password', { currentPassword: 'wrong', newPassword: replacement }, a), 401, 'INVALID_CREDENTIALS');
+      await error(request('PATCH', settings + '/password', { currentPassword: password, newPassword: '😀'.repeat(5) }, a), 400, 'INVALID_FIELD');
       assert.equal((await request('PATCH', settings + '/password', { currentPassword: password, newPassword: replacement }, a)).status, 204);
       await error(session(other), 401, 'UNAUTHENTICATED');
       assert.deepEqual(await json(session(a)), { username });

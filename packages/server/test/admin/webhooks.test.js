@@ -11,8 +11,6 @@ for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
   test(`${type} configures private webhook URLs and dispatches a fresh snapshot outside the admin transaction`, { skip: !source }, async t => {
     const { env } = await freshDatabase(t, source);
-    const origin = 'https://admin.example';
-    env.ADMIN_ORIGIN = origin;
     const calls = [];
     let deliver;
     const service = await startServer(env, { fetch: async (url, init) => {
@@ -22,7 +20,7 @@ for (const type of ['MYSQL', 'PG']) {
     const db = service.database;
     const base = 'http://127.0.0.1:' + service.server.address().port + '/api/admin/v1';
     const token = randomBytes(32).toString('base64url');
-    const headers = { origin, 'content-type': 'application/json', cookie: 'blogroll_session=' + token };
+    const headers = { origin: new URL(base).origin, 'content-type': 'application/json', cookie: 'blogroll_session=' + token };
     const request = (method, path, body, custom = headers) => fetch(base + path, {
       method, headers: custom, body: body === undefined ? undefined : JSON.stringify(body),
     });

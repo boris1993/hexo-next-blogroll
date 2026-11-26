@@ -22,16 +22,16 @@ for (const type of ['MYSQL', 'PG']) {
       await db.query('CREATE TABLE admins (unrelated integer)');
       await assert.rejects(startServer(env), /admins/);
       if (type === 'MYSQL') {
-        assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations'), []);
+        assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations ORDER BY version'), []);
         assert.deepEqual(await db.query('SELECT id FROM sites'), []);
       } else {
-        await assert.rejects(db.query('SELECT version FROM blogroll_schema_migrations'), /does not exist/);
+        await assert.rejects(db.query('SELECT version FROM blogroll_schema_migrations ORDER BY version'), /does not exist/);
       }
       await db.query('DROP TABLE admins');
       if (type === 'MYSQL') {
         await db.query('ALTER TABLE sites DROP INDEX sites_status_idx');
         await assert.rejects(startServer(env), /Unexpected schema for sites/);
-        assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations'), []);
+        assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations ORDER BY version'), []);
         await db.query('CREATE INDEX sites_status_idx ON sites (deleted_at, is_approved, id)');
       }
       const peers = await Promise.allSettled([startServer(env), startServer(env)]);
@@ -45,7 +45,7 @@ for (const type of ['MYSQL', 'PG']) {
         assert.equal(response.status, 404);
         assert.equal((await response.json()).error.code, 'NOT_FOUND');
         history = await db.query('SELECT * FROM blogroll_schema_migrations');
-        assert.equal(history.length, 1);
+        assert.equal(history.length, 2);
         assert.equal(history[0].version, 1);
 
         const save = (site, favicon = site) => db.query(
@@ -111,7 +111,7 @@ test('concurrent MySQL migrations leave pooled connections available for DDL', {
   try {
     // Eight cold starts share a pool of five connections.
     await Promise.all(Array.from({ length: 8 }, () => migrate(db)));
-    assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations'), [{ version: 1 }]);
+    assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations ORDER BY version'), [{ version: 1 }, { version: 2 }]);
   } finally {
     await db.close();
   }

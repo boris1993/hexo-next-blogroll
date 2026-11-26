@@ -1,6 +1,7 @@
 'use strict';
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { decryptSecret, opaque } from '../admin/security.js';
 import { initialTables } from './schema.js';
 
 async function createMysqlTable(query, name, definition) {
@@ -48,9 +49,39 @@ async function createInitialSchema({ dialect, query }) {
   await query('INSERT INTO settings (id) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM settings WHERE id = 1)');
 }
 
-const migrations = [createInitialSchema];
+async function installationSecrets({ dialect, query }, env, upgrade) {
+  const [binding] = await query('SELECT secret_encrypted FROM admin_totp WHERE admin_id = 1');
+  let key = randomBytes(32);
+  if (binding) {
+    try {
+      key = Buffer.from(env.TOTP_ENCRYPTION_KEY ?? '', 'base64');
+      decryptSecret(binding.secret_encrypted, key);
+    } catch {
+      throw new Error('Restore the original TOTP_ENCRYPTION_KEY in your server deployment and restart to keep the existing authenticator.');
+    }
+  }
+  const mysql = dialect === 'mysql';
+  const definition = `(id smallint PRIMARY KEY CHECK (id = 1),
+    build_secret ${mysql ? 'MEDIUMTEXT' : 'text'} NOT NULL CHECK (octet_length(build_secret) > 0),
+    totp_encryption_key ${mysql ? 'VARBINARY(32)' : 'bytea'} NOT NULL CHECK (octet_length(totp_encryption_key) = 32))`;
+  if (mysql) {
+    await createMysqlTable(query, 'installation_secrets', definition + ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    // Keep all credential changes and the ledger entry atomic after the MySQL DDL.
+    await query('BEGIN');
+  } else {
+    await query('CREATE TABLE installation_secrets ' + definition);
+  }
+  const legacy = env.BLOGROLL_BUILD_SECRET;
+  const importBearer = upgrade && typeof legacy === 'string' && /^[^\s\x00-\x1f\x7f]+$/u.test(legacy)
+    && Buffer.from(legacy, 'latin1').toString('latin1') === legacy;
+  await query('INSERT INTO installation_secrets (id, build_secret, totp_encryption_key) VALUES (1, ?, ?)',
+    [importBearer ? legacy : opaque(), key]);
+  await query("DELETE FROM auth_flows WHERE purpose = 'totp_setup'");
+}
 
-async function applyMigrations(db) {
+const migrations = [createInitialSchema, installationSecrets];
+
+async function applyMigrations(db, env) {
   const { dialect, query } = db;
   const mysql = dialect === 'mysql';
   const time = mysql ? 'DATETIME(6)' : 'timestamptz';
@@ -62,16 +93,31 @@ async function applyMigrations(db) {
     throw new Error('Unexpected database migration history');
   }
   for (let index = history.length; index < migrations.length; index++) {
-    await migrations[index](db);
-    const now = mysql ? 'UTC_TIMESTAMP(6)' : 'CURRENT_TIMESTAMP';
-    await query(`INSERT INTO blogroll_schema_migrations (version, applied_at) VALUES (?, ${now})`, [index + 1]);
+    const transactionalDml = mysql && index === 1;
+    try {
+      await migrations[index](db, env, history.length > 0);
+      // On MySQL a fresh v1 schema can be recreated after interrupted DDL.
+      // Record both versions with the generated keys so a retry remains a fresh install.
+      if (mysql && index === 0) continue;
+      const now = mysql ? 'UTC_TIMESTAMP(6)' : 'CURRENT_TIMESTAMP';
+      const first = transactionalDml ? history.length : index;
+      for (let version = first + 1; version <= index + 1; version++) {
+        await query(`INSERT INTO blogroll_schema_migrations (version, applied_at) VALUES (?, ${now})`, [version]);
+      }
+      if (transactionalDml) await query('COMMIT');
+    } catch (error) {
+      if (transactionalDml) await query('ROLLBACK');
+      throw error;
+    }
   }
   if (history.length) {
+    const [installation] = await query('SELECT id FROM installation_secrets WHERE id = 1');
+    if (!installation) throw new Error('Missing installation secrets. Restore the installation_secrets table from your database backup.');
     for (const { name } of initialTables(dialect)) await query(`SELECT 1 FROM ${name} WHERE 1 = 0`);
   }
 }
 
-async function migrateMysql(database) {
+async function migrateMysql(database, env) {
   const deadline = Date.now() + 30_000;
   for (;;) {
     let acquired = false;
@@ -82,7 +128,7 @@ async function migrateMysql(database) {
         acquired = true;
         // MySQL DDL implicitly commits. Keep the lock on this transaction
         // while executing resumable DDL over a separate connection.
-        await database.withConnection(applyMigrations);
+        await database.withConnection(db => applyMigrations(db, env));
       });
       return;
     } catch (error) {
@@ -101,15 +147,15 @@ async function migrateMysql(database) {
   }
 }
 
-export async function migrate(database) {
+export async function migrate(database, env = {}) {
   if (database.dialect === 'mysql') {
-    await migrateMysql(database);
+    await migrateMysql(database, env);
   } else {
     await database.transaction(async db => {
       await db.query("SELECT pg_advisory_xact_lock(hashtext('blogroll-migrations'))");
       const [encoding] = await db.query('SHOW server_encoding');
       if (encoding.server_encoding !== 'UTF8') throw new Error('PostgreSQL must use UTF-8');
-      await applyMigrations(db);
+      await applyMigrations(db, env);
     });
   }
 }

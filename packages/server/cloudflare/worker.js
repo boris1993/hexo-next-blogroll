@@ -29,7 +29,7 @@ async function run(env, work) {
           throw new Error('Hyperdrive requires a strict SQL mode on the MySQL origin');
         }
       }
-      await migrate(connection);
+      await migrate(connection, env);
       // Concurrent cold requests may both migrate. Share only completed state.
       app = applications.get(env);
       if (!app) {

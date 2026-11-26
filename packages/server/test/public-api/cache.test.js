@@ -13,6 +13,7 @@ test('an older concurrent fill cannot evict a newer cached revision', async () =
   const firstFill = Promise.withResolvers();
   let reads = 0;
   const database = {
+    transaction: async () => [{ build_secret: 'build' }],
     query(sql) {
       reads++;
       if (reads === 1) return firstFill.promise;
@@ -21,7 +22,7 @@ test('an older concurrent fill cannot evict a newer cached revision', async () =
       return [{ sites_revision: '9007199254740993' }];
     },
   };
-  const list = approvedSites(database, { BLOGROLL_BUILD_SECRET: 'build' });
+  const list = approvedSites(database, {});
   const old = list(request);
   assert.equal((await (await list(request)).json())[0].siteName, 'New');
   firstFill.resolve([{ ...row('Old'), sites_revision: '9007199254740992' }]);
@@ -32,12 +33,12 @@ test('an older concurrent fill cannot evict a newer cached revision', async () =
 
 test('authenticated quota renews after a minute, missing configuration fails closed', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1 });
-  const database = { query: async () => [{ id: null, sites_revision: 0 }] };
-  const list = approvedSites(database, { BLOGROLL_BUILD_SECRET: 'build', BLOGROLL_SITES_LIMIT_PER_MINUTE: 1 });
+  const database = { transaction: async () => [{ build_secret: 'build' }], query: async () => [{ id: null, sites_revision: 0 }] };
+  const list = approvedSites(database, { BLOGROLL_SITES_LIMIT_PER_MINUTE: 1 });
   assert.equal((await list(request)).status, 200);
   await assert.rejects(list(request), { status: 429 });
   t.mock.timers.tick(60000);
   assert.equal((await list(request)).status, 200);
-  assert.equal((await approvedSites(database, {})(request)).status, 401);
+  assert.equal((await approvedSites({ transaction: async () => [] }, {})(request)).status, 401);
   assert.throws(() => approvedSites(database, { BLOGROLL_SITES_LIMIT_PER_MINUTE: 0 }));
 });

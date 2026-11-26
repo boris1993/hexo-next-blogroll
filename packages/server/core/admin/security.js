@@ -23,6 +23,12 @@ export function textField(body, name, min, max, trim = false) {
   throw invalidField(name, 'Enter a valid value.');
 }
 
+export function newPassword(body, name) {
+  const value = textField(body, name, 6, 128);
+  if (/[\r\n]/.test(value)) throw invalidField(name, 'Enter your password on a single line.');
+  return value;
+}
+
 export function decodeId(value, length = 32) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
   const bytes = Buffer.from(value, 'base64url');
@@ -45,22 +51,16 @@ export async function verifyPassword(password, encoded) {
   return salt.length === 16 && hash?.length === 32 && timingSafeEqual(await rawHash(password, salt), hash);
 }
 
-function encryptionKey(env) {
-  const key = Buffer.from(env.TOTP_ENCRYPTION_KEY ?? '', 'base64');
-  if (key.length !== 32) throw new HttpError(503, 'TOTP_UNAVAILABLE', 'Authenticator settings are unavailable.');
-  return key;
-}
-
-export function encryptSecret(secret, env) {
+export function encryptSecret(secret, key) {
   const nonce = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', encryptionKey(env), nonce);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
   const encrypted = Buffer.concat([cipher.update(secret, 'ascii'), cipher.final()]);
   return Buffer.concat([Buffer.from([1]), nonce, cipher.getAuthTag(), encrypted]);
 }
 
-function decryptSecret(value, env) {
+export function decryptSecret(value, key) {
   if (value[0] !== 1) throw new Error('Unknown authenticator secret format');
-  const cipher = createDecipheriv('aes-256-gcm', encryptionKey(env), value.subarray(1, 13));
+  const cipher = createDecipheriv('aes-256-gcm', key, value.subarray(1, 13));
   cipher.setAuthTag(value.subarray(13, 29));
   return Buffer.concat([cipher.update(value.subarray(29)), cipher.final()]).toString('ascii');
 }
@@ -69,9 +69,9 @@ export function newAuthenticator(username) {
   return new TOTP({ issuer: 'Blogroll', label: username, algorithm: 'SHA1', digits: 6, period: 30, secret: new Secret({ size: 20 }) });
 }
 
-export function verifyStep(ciphertext, token, now, last, env) {
+export function verifyStep(ciphertext, token, now, last, key) {
   if (typeof token !== 'string' || !/^\d{6}$/.test(token)) return null;
-  const otp = new TOTP({ secret: decryptSecret(ciphertext, env), algorithm: 'SHA1', digits: 6, period: 30 });
+  const otp = new TOTP({ secret: decryptSecret(ciphertext, key), algorithm: 'SHA1', digits: 6, period: 30 });
   const delta = otp.validate({ token, timestamp: now, window: 1 });
   const step = Math.floor(now / 30000) + delta;
   return delta !== null && step > last ? step : null;

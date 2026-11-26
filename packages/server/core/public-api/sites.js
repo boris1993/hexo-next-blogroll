@@ -6,8 +6,6 @@ import { HttpError } from '../http.js';
 const digest = value => createHash('sha256').update(value).digest();
 
 export function approvedSites(database, env) {
-  const secret = env.BLOGROLL_BUILD_SECRET;
-  const expected = secret && digest(secret);
   const limit = Number(env.BLOGROLL_SITES_LIMIT_PER_MINUTE ?? 60);
   if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Invalid BLOGROLL_SITES_LIMIT_PER_MINUTE');
   let resetAt = 0;
@@ -17,7 +15,10 @@ export function approvedSites(database, env) {
 
   async function list(request) {
     const bearer = /^Bearer +([^\s]+)$/i.exec(request.headers.get('authorization') ?? '');
-    if (!expected || !bearer || !timingSafeEqual(expected, digest(bearer[1]))) {
+    // Hyperdrive bypasses its shared read cache inside a transaction.
+    const [row] = bearer ? await database.transaction(({ query }) =>
+      query('SELECT build_secret FROM installation_secrets WHERE id = 1')) : [];
+    if (!row || !timingSafeEqual(digest(row.build_secret), digest(bearer[1]))) {
       return Response.json({ error: { code: 'UNAUTHENTICATED', message: 'A valid build secret is required.' } }, {
         status: 401, headers: { 'www-authenticate': 'Bearer' },
       });

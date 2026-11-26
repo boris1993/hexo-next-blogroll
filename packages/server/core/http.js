@@ -7,6 +7,13 @@ export class HttpError extends Error {
   }
 }
 
+export function validateTransport(url, env, localPeer = true) {
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && env.NODE_ENV !== 'production' && loopback && localPeer)) {
+    throw new HttpError(403, 'ORIGIN_DENIED', 'Use HTTPS to access this service.');
+  }
+}
+
 export function invalidField(field, message) {
   return new HttpError(400, 'INVALID_FIELD', message, field);
 }

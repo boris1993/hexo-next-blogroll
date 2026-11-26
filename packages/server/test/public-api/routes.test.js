@@ -17,7 +17,7 @@ for (const type of ['MYSQL', 'PG']) {
     skip: !source && `set TEST_${type}_URL`,
   }, async t => {
     const { env } = await freshDatabase(t, source);
-    Object.assign(env, { BLOGROLL_BUILD_SECRET: 'build-secret', BLOGROLL_SITES_LIMIT_PER_MINUTE: '5', TURNSTILE_SECRET_KEY: 'server-key' });
+    Object.assign(env, { BLOGROLL_SITES_LIMIT_PER_MINUTE: '5', TURNSTILE_SECRET_KEY: 'server-key' });
     const verified = () => Response.json({ success: true, action: 'blogroll_submit' });
     let verifier = verified;
     let calls = 0;
@@ -35,7 +35,8 @@ for (const type of ['MYSQL', 'PG']) {
     const post = (fields, headers = { 'content-type': 'application/json' }) => fetch(base + 'submit', {
       method: 'POST', headers, body: typeof fields === 'string' ? fields : JSON.stringify(fields),
     });
-    const list = (token = 'build-secret') => fetch(base + 'sites', {
+    const [{ build_secret: secret }] = await service.database.query('SELECT build_secret FROM installation_secrets');
+    const list = (token = secret) => fetch(base + 'sites', {
       headers: token ? { authorization: 'Bearer ' + token } : {},
     });
     async function expectError(response, status, code, field) {

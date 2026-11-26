@@ -6,7 +6,7 @@ import { webhookSettings, deploymentTargets, dispatch } from './webhooks.js';
 import { listSites, moderationTargets, moderateSites } from './moderation.js';
 import { accountSettings, noContent, passwordLogin } from './account.js';
 import { authenticatePasskey, passkeyOptions } from './passkeys.js';
-import { cookie, cookieToken, digest, hashPassword, invalidCredentials, notFound, opaque, textField } from './security.js';
+import { cookie, cookieToken, digest, hashPassword, invalidCredentials, notFound, opaque, textField, newPassword } from './security.js';
 
 const ttl = 30 * 60 * 1000;
 const sessionCookie = 'blogroll_session';
@@ -17,17 +17,6 @@ const registration = '/api/v1/register';
 const logout = '/api/v1/logout';
 const adminPrefix = '/api/admin/v1';
 const redirect = location => new Response(null, { status: 302, headers: { location } });
-
-function configuredOrigin(env) {
-  if (!env.ADMIN_ORIGIN) return null;
-  const url = URL.parse(env.ADMIN_ORIGIN);
-  const loopback = url && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (!url || ![url.origin, url.origin + '/'].includes(env.ADMIN_ORIGIN)
-    || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback && env.NODE_ENV !== 'production'))) {
-    throw new Error('Invalid ADMIN_ORIGIN');
-  }
-  return url.origin;
-}
 
 async function authenticateSession(query, token, now, renew) {
   if (!token) return false;
@@ -56,13 +45,14 @@ async function servePage(path, db, request, clock, readAsset) {
   return page;
 }
 
-export function adminRoutes(database, env, { now: clock = Date.now, readAsset = async () => null, invalidateSites, fetch = globalThis.fetch } = {}) {
-  const origin = configuredOrigin(env);
+export function adminRoutes(database, { now: clock = Date.now, readAsset = async () => null, invalidateSites, fetch = globalThis.fetch } = {}) {
   let attempts = 0;
   let reset = 0;
 
   return async function adminRequest(request, path) {
     const method = request.method;
+    if (method === 'GET' && path === '/') return redirect('/admin');
+    const origin = new URL(request.url).origin;
     if (method === 'GET' && pages.includes(path)) return servePage(path, database, request, clock, readAsset);
     if (method === 'GET' && /^\/admin\/assets\/[a-zA-Z0-9_.-]+$/.test(path)) {
       const asset = await readAsset(path.slice('/admin/'.length));
@@ -71,7 +61,7 @@ export function adminRoutes(database, env, { now: clock = Date.now, readAsset = 
     }
     const protectedApi = path.startsWith(adminPrefix + '/');
     if (!protectedApi && (method !== 'POST' || ![registration, login, options, logout].includes(path))) throw notFound();
-    if (method !== 'GET' && (!origin || request.headers.get('origin') !== origin)) {
+    if (method !== 'GET' && request.headers.get('origin') !== origin) {
       throw new HttpError(403, 'ORIGIN_DENIED', 'This request must originate from the admin portal.');
     }
     if (path === login || path === options) {
@@ -106,12 +96,12 @@ export function adminRoutes(database, env, { now: clock = Date.now, readAsset = 
       // including session renewal, key enrollment and completion of one-time flows.
       const [admin] = await query('SELECT * FROM admins WHERE id = 1 FOR UPDATE');
       const now = clock();
-      const ctx = { query, dialect, admin, now, session, request, env, origin };
+      const ctx = { query, dialect, admin, now, session, request, origin };
       if (path === registration) {
         if (admin) throw notFound();
         if (inputError) throw inputError;
         const username = textField(body, 'username', 1, 64, true);
-        const password = textField(body, 'password', 15, 128);
+        const password = newPassword(body, 'password');
         await query('INSERT INTO admins (id, username, password_hash, webauthn_user_handle) VALUES (1, ?, ?, ?)',
           [username, await hashPassword(password), randomBytes(32)]);
         return Response.json({ username }, { status: 201 });

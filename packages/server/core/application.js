@@ -3,7 +3,7 @@
 import { databaseConfig } from './database/config.js';
 import { openDatabase } from './database/adapter.js';
 import { migrate } from './database/migrate.js';
-import { errorResponse } from './http.js';
+import { errorResponse, validateTransport } from './http.js';
 import { submit } from './public-api/submit.js';
 import { runMaintenance } from './maintenance.js';
 import { adminRoutes } from './admin/routes.js';
@@ -13,7 +13,7 @@ export async function createApplication(env, dependencies = {}) {
   const database = openDatabase(databaseConfig(env), { onPool: dependencies.onPool });
   try {
     const application = bindApplication(database, env, dependencies);
-    await migrate(database);
+    await migrate(database, env);
     return application;
   } catch (error) {
     await database.close();
@@ -24,14 +24,16 @@ export async function createApplication(env, dependencies = {}) {
 export function bindApplication(database, env, dependencies = {}) {
   const { fetch = globalThis.fetch } = dependencies;
   const list = approvedSites(database, env);
-  const admin = adminRoutes(database, env, { ...dependencies, invalidateSites: list.invalidate });
+  const admin = adminRoutes(database, { ...dependencies, invalidateSites: list.invalidate });
   return {
     database,
     async fetch(request) {
-      const path = new URL(request.url).pathname;
+      const url = new URL(request.url);
+      const path = url.pathname;
       const submission = path === '/api/v1/submit';
       let response;
       try {
+        validateTransport(url, env);
         if (submission && request.method === 'OPTIONS') {
           response = new Response(null, { status: 204, headers: {
             'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'Content-Type',

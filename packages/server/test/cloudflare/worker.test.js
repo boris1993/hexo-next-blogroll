@@ -14,8 +14,7 @@ async function startWorker(t, url) {
   const child = spawn(process.env.TEST_WRANGLER, [
     'dev', '--config', fileURLToPath(new URL('../../cloudflare/wrangler.jsonc', import.meta.url)),
     '--local', '--ip', '127.0.0.1', '--port', '0', '--inspector-port', '0', '--test-scheduled',
-    '--var', 'BLOGROLL_BUILD_SECRET:worker-test', '--var', 'BLOGROLL_SITES_LIMIT_PER_MINUTE:3',
-    '--var', 'ADMIN_ORIGIN:https://portal.example',
+    '--var', 'BLOGROLL_SITES_LIMIT_PER_MINUTE:3',
   ], {
     env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: url },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -54,6 +53,7 @@ for (const type of ['MYSQL', 'PG']) {
     try {
       const base = await startWorker(t, env.DATABASE_URL);
       const request = (path, options) => fetch(base + path, options);
+      assert.equal((await request('/', { redirect: 'manual' })).headers.get('location'), '/admin');
       const first = await request('/admin', { redirect: 'manual', headers: { accept: 'application/json' } });
       assert.equal(first.status, 302, (await first.text()).slice(0, 1200));
       assert.equal(first.headers.get('location'), '/admin/register');
@@ -62,20 +62,21 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal((await request(asset)).status, 200);
       assert.equal((await request('/index.html')).status, 404);
       const post = (path, body) => request(path, {
-        method: 'POST', headers: { origin: 'https://portal.example', 'content-type': 'application/json' }, body: JSON.stringify(body),
+        method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify(body),
       });
       const credentials = { username: "Owner'\\中", password: 'worker-test password' };
       assert.equal((await post('/api/v1/register', credentials)).status, 201);
       const login = await post('/api/v1/login', { method: 'password', ...credentials });
       assert.equal(login.status, 200);
       const cookie = login.headers.get('set-cookie').split(';')[0];
-      const list = () => request('/api/v1/sites', { headers: { authorization: 'Bearer worker-test' } });
+      const { secret } = await (await request('/api/admin/v1/settings/build-secret', { headers: { cookie } })).json();
+      const list = () => request('/api/v1/sites', { headers: { authorization: 'Bearer ' + secret } });
       assert.deepEqual(await (await list()).json(), []);
       await db.query(`INSERT INTO sites (site_name, site_description, site_url, favicon_url, is_approved)
         VALUES ('Site', 'About', 'https://example.com/', 'https://example.com/icon', TRUE)`);
       await db.query('UPDATE settings SET sites_revision = sites_revision + 1');
       assert.deepEqual((await (await list()).json()).map(site => site.siteName), ['Site']);
-      const removal = await request('/api/admin/v1/site/1', { method: 'DELETE', headers: { cookie, origin: 'https://portal.example' } });
+      const removal = await request('/api/admin/v1/site/1', { method: 'DELETE', headers: { cookie, origin: base } });
       assert.equal(removal.status, 200);
       assert.deepEqual(await (await list()).json(), []);
       assert.equal((await list()).status, 429);
@@ -83,7 +84,7 @@ for (const type of ['MYSQL', 'PG']) {
       const cleanup = await request('/__scheduled?cron=0+*+*+*+*');
       assert.equal(cleanup.status, 200, await cleanup.text());
       assert.deepEqual(await db.query('SELECT id FROM sites'), []);
-      assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations'), [{ version: 1 }]);
+      assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations ORDER BY version'), [{ version: 1 }, { version: 2 }]);
     } finally {
       await db.close();
     }

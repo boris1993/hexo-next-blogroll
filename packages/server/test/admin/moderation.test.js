@@ -12,22 +12,21 @@ for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
   test(`${type} paginates, moderates and expires sites without publishing stale or partial changes`, { skip: !source }, async t => {
     const { env } = await freshDatabase(t, source);
-    const origin = 'https://admin.example';
-    Object.assign(env, { ADMIN_ORIGIN: origin, BLOGROLL_BUILD_SECRET: 'build' });
     const now = Date.now();
     const options = { now: () => now };
     const service = await startServer(env, options);
     const db = service.database;
     const base = 'http://127.0.0.1:' + service.server.address().port;
     const token = randomBytes(32).toString('base64url');
-    const headers = { origin, cookie: 'blogroll_session=' + token };
+    let [{ build_secret: secret }] = await db.query('SELECT build_secret FROM installation_secrets');
+    const headers = { origin: base, cookie: 'blogroll_session=' + token };
     const request = (method, path, body) => fetch(base + '/api/admin/v1/' + path, {
       method, headers: body === undefined ? headers : { ...headers, 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const sites = async query => (await request('GET', 'sites' + query)).json();
     async function published(other = service) {
-      const response = await fetch('http://127.0.0.1:' + other.server.address().port + '/api/v1/sites', { headers: { authorization: 'Bearer build' } });
+      const response = await fetch('http://127.0.0.1:' + other.server.address().port + '/api/v1/sites', { headers: { authorization: 'Bearer ' + secret } });
       assert.equal(response.status, 200);
       return (await response.json()).map(site => site.siteName);
     }
@@ -68,6 +67,17 @@ for (const type of ['MYSQL', 'PG']) {
       peer = await startServer(env, options);
       assert.deepEqual(await published(), ['Summer']);
       assert.deepEqual(await published(peer), ['Summer']);
+      const previous = secret;
+      const reset = await request('POST', 'settings/build-secret/reset', {});
+      assert.equal(reset.status, 200);
+      ({ secret } = await reset.json());
+      assert.notEqual(secret, previous);
+      assert.deepEqual(await (await request('GET', 'settings/build-secret')).json(), { secret });
+      for (const instance of [service, peer]) {
+        const endpoint = 'http://127.0.0.1:' + instance.server.address().port + '/api/v1/sites';
+        assert.equal((await fetch(endpoint, { headers: { authorization: 'Bearer ' + previous } })).status, 401);
+        assert.deepEqual(await published(instance), ['Summer']);
+      }
       await operation('POST', 'site/approve', { ids: [2, 1] }, [1, true]);
       assert.deepEqual(await published(), ['Spring', 'Summer']);
       assert.deepEqual(await published(peer), ['Spring', 'Summer']);
