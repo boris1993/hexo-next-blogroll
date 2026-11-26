@@ -62,9 +62,12 @@ export async function submit(request, db, env, fetch) {
   const site = normalize(await readJson(request));
   await verify(site.turnstileToken, env.TURNSTILE_SECRET_KEY, fetch);
   try {
-    await db.query('INSERT INTO sites (site_name, site_description, site_url, favicon_url) VALUES (?, ?, ?, ?)',
-      siteFields.map(field => site[field]));
-  } catch (error) {
+    const { siteName, siteDescription, siteUrl, faviconUrl } = site;
+    await db.withConnection(({ orm, schema: { sites } }) => orm.insert(sites).values({
+      siteName, siteDescription, siteUrl, faviconUrl,
+    }));
+  } catch (failure) {
+    const error = failure.cause ?? failure;
     // The generated ID is omitted; site_url is the only unique input.
     if (error.code === 'ER_DUP_ENTRY' || (error.code === '23505' && error.constraint === 'sites_site_url_key')) {
       throw new HttpError(409, 'SITE_URL_EXISTS', 'This site URL has already been submitted.');

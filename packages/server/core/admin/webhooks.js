@@ -1,5 +1,6 @@
 'use strict';
 
+import { eq } from 'drizzle-orm';
 import { HttpError, invalidField } from '../http.js';
 import { notFound, textField } from './security.js';
 import { noContent } from './account.js';
@@ -18,43 +19,42 @@ function summary(row) {
   return { id: row.id, name: row.name, hostname: parseTarget(row.url).hostname };
 }
 
-export async function webhookSettings({ query, dialect }, method, endpoint, body) {
+export async function webhookSettings({ orm, schema: { settings, webhooks }, dialect }, method, endpoint, body) {
   if (endpoint === '/settings/webhooks' && method === 'PATCH') {
     if (typeof body.webhooksEnabled !== 'boolean') throw invalidField('webhooksEnabled', 'Choose whether webhooks are enabled.');
-    await query('UPDATE settings SET webhooks_enabled = ? WHERE id = 1', [body.webhooksEnabled]);
+    await orm.update(settings).set({ webhooksEnabled: body.webhooksEnabled }).where(eq(settings.id, 1));
     return Response.json({ webhooksEnabled: body.webhooksEnabled });
   }
   if (endpoint === '/webhooks') {
-    if (method === 'GET') return Response.json((await query('SELECT * FROM webhooks ORDER BY id')).map(summary));
+    if (method === 'GET') return Response.json((await orm.select().from(webhooks).orderBy(webhooks.id)).map(summary));
     if (method !== 'POST') throw notFound();
     const name = textField(body, 'name', 1, 32768, true);
     const url = parseTarget(textField(body, 'url', 1, 32768, true));
-    const sql = 'INSERT INTO webhooks (name, url) VALUES (?, ?)';
-    const result = await query(dialect === 'postgres' ? sql + ' RETURNING id' : sql, [name, url.href]);
-    const id = dialect === 'postgres' ? result[0].id : result.insertId;
+    const insert = orm.insert(webhooks).values({ name, url: url.href });
+    const [{ id }] = dialect === 'postgres' ? await insert.returning({ id: webhooks.id }) : await insert.$returningId();
     return Response.json({ id, name, hostname: url.hostname }, { status: 201 });
   }
   const match = /^\/webhooks\/([1-9]\d*)$/.exec(endpoint);
   const id = Number(match?.[1]);
   if (!match || id > 2147483647 || !['PATCH', 'DELETE'].includes(method)) throw notFound();
-  const [row] = await query('SELECT * FROM webhooks WHERE id = ? FOR UPDATE', [id]);
+  const [row] = await orm.select().from(webhooks).where(eq(webhooks.id, id)).for('update');
   if (!row) throw notFound();
   if (method === 'DELETE') {
-    await query('DELETE FROM webhooks WHERE id = ?', [id]);
+    await orm.delete(webhooks).where(eq(webhooks.id, id));
     return noContent();
   }
   if (body.name === undefined && body.url === undefined) throw invalidField('name', 'Supply a name or URL to update.');
   if (body.name !== undefined) row.name = textField(body, 'name', 1, 32768, true);
   if (body.url !== undefined) row.url = parseTarget(textField(body, 'url', 1, 32768, true)).href;
-  await query('UPDATE webhooks SET name = ?, url = ? WHERE id = ?', [row.name, row.url, id]);
+  await orm.update(webhooks).set({ name: row.name, url: row.url }).where(eq(webhooks.id, id));
   return Response.json(summary(row));
 }
 
-export async function deploymentTargets(query, body) {
+export async function deploymentTargets({ orm, schema: { settings, webhooks } }, body) {
   if (Object.keys(body).length) throw invalidField('body', 'Send an empty object.');
-  const [settings] = await query('SELECT webhooks_enabled FROM settings WHERE id = 1');
-  if (!settings.webhooks_enabled) throw new HttpError(409, 'WEBHOOKS_DISABLED', 'Deployment webhooks are disabled.');
-  const targets = await query('SELECT id, name, url FROM webhooks ORDER BY id');
+  const [row] = await orm.select({ enabled: settings.webhooksEnabled }).from(settings).where(eq(settings.id, 1));
+  if (!row.enabled) throw new HttpError(409, 'WEBHOOKS_DISABLED', 'Deployment webhooks are disabled.');
+  const targets = await orm.select().from(webhooks).orderBy(webhooks.id);
   if (!targets.length) throw new HttpError(409, 'NO_WEBHOOKS', 'Add a deployment webhook first.');
   return targets;
 }

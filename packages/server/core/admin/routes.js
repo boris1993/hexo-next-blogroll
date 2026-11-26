@@ -1,5 +1,6 @@
 'use strict';
 
+import { and, eq, gt } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { HttpError, readJson, invalidField } from '../http.js';
 import { webhookSettings, deploymentTargets, dispatch } from './webhooks.js';
@@ -18,24 +19,26 @@ const logout = '/api/v1/logout';
 const adminPrefix = '/api/admin/v1';
 const redirect = location => new Response(null, { status: 302, headers: { location } });
 
-async function authenticateSession(query, token, now, renew) {
+async function authenticateSession({ orm, schema: { adminSessions } }, token, now, renew) {
   if (!token) return false;
-  const [record] = await query('SELECT expires_at FROM admin_sessions WHERE token_hash = ? AND expires_at > ? FOR UPDATE',
-    [token, new Date(now)]);
+  const [record] = await orm.select({ expiresAt: adminSessions.expiresAt }).from(adminSessions)
+    .where(and(eq(adminSessions.tokenHash, token), gt(adminSessions.expiresAt, new Date(now)))).for('update');
   if (!record) return false;
-  if (renew) {
-    await query('UPDATE admin_sessions SET expires_at = GREATEST(expires_at, ?) WHERE token_hash = ?', [new Date(now + ttl), token]);
+  const expiresAt = new Date(now + ttl);
+  if (renew && expiresAt > record.expiresAt) {
+    await orm.update(adminSessions).set({ expiresAt }).where(eq(adminSessions.tokenHash, token));
   }
   return true;
 }
 
 async function servePage(path, db, request, clock, readAsset) {
   const session = cookieToken(request, sessionCookie);
-  const destination = await db.transaction(async ({ query }) => {
-    const [admin] = await query('SELECT id FROM admins WHERE id = 1 FOR UPDATE');
+  const destination = await db.transaction(async tx => {
+    const { orm, schema: { admins } } = tx;
+    const [admin] = await orm.select({ id: admins.id }).from(admins).where(eq(admins.id, 1)).for('update');
     if (!admin) return path === '/admin/register' ? null : '/admin/register';
     if (path === '/admin/register') return '/admin/login';
-    const valid = await authenticateSession(query, session, clock(), false);
+    const valid = await authenticateSession(tx, session, clock(), false);
     if (path === '/admin/login') return valid ? '/admin' : null;
     return valid ? null : '/admin/login';
   });
@@ -89,25 +92,29 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
     }
     let publishedChanged = false;
     let deployment;
-    const result = await database.transaction(async ({ query, dialect }) => {
+    const result = await database.transaction(async tx => {
+      const { orm, schema: { admins, adminSessions, settings } } = tx;
       // Registration and authenticated writes take installation and account locks in the same order.
-      if (path === registration || (protectedApi && method !== 'GET')) await query('SELECT id FROM settings WHERE id = 1 FOR UPDATE');
+      if (path === registration || (protectedApi && method !== 'GET')) {
+        await orm.select({ id: settings.id }).from(settings).where(eq(settings.id, 1)).for('update');
+      }
       // The installation has one admin. Lock this row first for every account operation,
       // including session renewal, key enrollment and completion of one-time flows.
-      const [admin] = await query('SELECT * FROM admins WHERE id = 1 FOR UPDATE');
+      const [admin] = await orm.select().from(admins).where(eq(admins.id, 1)).for('update');
       const now = clock();
-      const ctx = { query, dialect, admin, now, session, request, origin };
+      const ctx = { ...tx, admin, now, session, request, origin };
       if (path === registration) {
         if (admin) throw notFound();
         if (inputError) throw inputError;
         const username = textField(body, 'username', 1, 64, true);
         const password = newPassword(body, 'password');
-        await query('INSERT INTO admins (id, username, password_hash, webauthn_user_handle) VALUES (1, ?, ?, ?)',
-          [username, await hashPassword(password), randomBytes(32)]);
+        await orm.insert(admins).values({
+          id: 1, username, passwordHash: await hashPassword(password), webauthnUserHandle: randomBytes(32),
+        });
         return Response.json({ username }, { status: 201 });
       }
       if (path === logout) {
-        if (session) await query('DELETE FROM admin_sessions WHERE token_hash = ?', [session]);
+        if (session) await orm.delete(adminSessions).where(eq(adminSessions.tokenHash, session));
         const response = noContent();
         response.headers.set('set-cookie', cookie(sessionCookie, '', origin, 0));
         return response;
@@ -122,36 +129,37 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
         else if (body.method === 'passkey') cleared = await authenticatePasskey(ctx, body);
         else throw invalidField('method', 'Select a sign-in method.');
         const token = opaque();
-        await query('INSERT INTO admin_sessions (admin_id, token_hash, expires_at) VALUES (1, ?, ?)', [digest(token), new Date(now + ttl)]);
+        await orm.insert(adminSessions).values({ adminId: 1, tokenHash: digest(token), expiresAt: new Date(now + ttl) });
         const response = Response.json({ username: admin.username, recoveryCodeRotated });
         response.headers.append('set-cookie', cookie(sessionCookie, token, origin));
         if (cleared) response.headers.append('set-cookie', cleared);
         return response;
       }
-      if (!admin || !await authenticateSession(query, session, now, true)) {
+      if (!admin || !await authenticateSession(tx, session, now, true)) {
         throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
       }
       if (inputError) return inputError;
       if (method === 'GET' && path === adminPrefix + '/session') return Response.json({ username: admin.username });
-      await query('SAVEPOINT admin_action');
       try {
-        if (endpoint === '/deploy' && method === 'POST') {
-          deployment = await deploymentTargets(query, body);
-          return;
-        }
-        if (endpoint === '/settings/webhooks' || endpoint === '/webhooks' || endpoint.startsWith('/webhooks/')) {
-          return await webhookSettings(ctx, method, endpoint, body);
-        }
-        if (method === 'GET' && endpoint === '/sites') return await listSites(ctx);
-        if (endpoint === '/site' || endpoint.startsWith('/site/')) {
-          const outcome = await moderateSites(ctx, moderationTargets(method, endpoint, request, body));
-          publishedChanged = outcome.approvedListChanged;
-          return Response.json(outcome);
-        }
-        return await accountSettings(ctx, method + ' ' + endpoint, body);
+        return await orm.transaction(async nested => {
+          const action = { ...ctx, orm: nested };
+          if (endpoint === '/deploy' && method === 'POST') {
+            deployment = await deploymentTargets(action, body);
+            return;
+          }
+          if (endpoint === '/settings/webhooks' || endpoint === '/webhooks' || endpoint.startsWith('/webhooks/')) {
+            return await webhookSettings(action, method, endpoint, body);
+          }
+          if (method === 'GET' && endpoint === '/sites') return await listSites(action);
+          if (endpoint === '/site' || endpoint.startsWith('/site/')) {
+            const outcome = await moderateSites(action, moderationTargets(method, endpoint, request, body));
+            publishedChanged = outcome.approvedListChanged;
+            return Response.json(outcome);
+          }
+          return await accountSettings(action, method + ' ' + endpoint, body);
+        });
       } catch (error) {
         if (!(error instanceof HttpError)) throw error;
-        await query('ROLLBACK TO SAVEPOINT admin_action');
         return error;
       }
     });
