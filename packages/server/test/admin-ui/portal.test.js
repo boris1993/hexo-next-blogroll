@@ -99,7 +99,7 @@ async function submit(selector, values) {
 }
 
 async function click(selector) {
-  await act(() => select(selector).click());
+  await act(async () => { select(selector).click(); });
 }
 
 test('language negotiation follows browser preference order and explicit script', () => {
@@ -128,7 +128,7 @@ test('registration uses localized native fields and preserves preferences on log
   await submit('#register-form', { username: 'Owner', password: '  password with spaces  ' });
   assert.deepEqual(calls.at(-1).body, { username: 'Owner', password: '  password with spaces  ' });
   assert.equal(navigated, '/admin/login');
-  for (const [path, heading] of [['/admin/login', '登录'], ['/admin', '友情链接']]) {
+  for (const [path, heading] of [['/admin/login', '登录'], ['/admin', '友情链接管理']]) {
     await act(() => root.unmount());
     root = createRoot(select('#test'));
     await open(path);
@@ -136,6 +136,86 @@ test('registration uses localized native fields and preserves preferences on log
     assert.equal(select('#language').value, 'zh-hans');
     assert.equal(select('h1').textContent, heading);
   }
+});
+
+test('navigation, headings and browser titles match in all three languages', async t => {
+  mockDeployment(t);
+  await open('/admin');
+  for (const [language, sites, settingsTitle] of [
+    ['en', 'Manage links', 'Settings'], ['zh-hans', '友情链接管理', '设置'], ['zh-hant', '友情連結管理', '設定'],
+  ]) {
+    await change('language', language);
+    for (const [href, expected] of [['/admin/settings', settingsTitle], ['/admin', sites]]) {
+      await click('nav a[href="' + href + '"]');
+      assert.equal(select('nav [aria-current]').textContent, expected);
+      assert.equal(select('h1').textContent, expected);
+      assert.equal(document.title, expected + ' · Blogroll');
+    }
+  }
+});
+
+test('registration and password changes validate Unicode code points and preserve autofilled spaces', async t => {
+  mockApi(t, (path, method) => {
+    if (method === 'GET') return path === settings ? [200, { username: 'owner' }] : [200, []];
+    return [204];
+  });
+  for (const [route, form, name] of [
+    ['/admin/register', '#register-form', 'password'], ['/admin/settings', '#password-form', 'newPassword'],
+  ]) {
+    await open(route);
+    const field = select('#' + name);
+    assert.equal(field.autocomplete, 'new-password');
+    for (const [password, valid] of [
+      ['🌵'.repeat(5), false], ['🌵'.repeat(6), true], ['🌵'.repeat(128), true], ['🌵'.repeat(129), false],
+    ]) {
+      field.value = password;
+      assert.equal(field.checkValidity(), valid);
+    }
+    const extra = name === 'password' ? { username: 'owner' } : { currentPassword: 'old password' };
+    await submit(form, { ...extra, [name]: ' 🌵🌵🌵🌵 ' });
+    assert.equal(calls.at(-1).body[name], ' 🌵🌵🌵🌵 ');
+  }
+});
+
+test('settings reveal, copy, hide and reset the build secret only on request', async t => {
+  const path = settings + '/build-secret';
+  let current = 'old-secret';
+  let copied;
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async value => { copied = value; } },
+  });
+  t.after(() => { delete navigator.clipboard; });
+  mockApi(t, (url, method, body) => {
+    if (url === path + '/reset') {
+      assert.equal(method, 'POST');
+      assert.deepEqual(body, {});
+      current = 'replacement-secret';
+    }
+    if (url.startsWith(path)) return [200, { secret: current }];
+    return [200, url === settings ? { username: 'owner' } : []];
+  });
+  await open('/admin/settings');
+  assert.equal(select('#build-secret'), null);
+  assert.ok(!calls.some(call => call.path === path));
+  await click('#show-secret');
+  assert.equal(select('#build-secret').textContent, current);
+  await click('#copy-secret');
+  assert.equal(copied, current);
+  await click('#show-secret');
+  assert.equal(select('#build-secret'), null);
+  await click('#reset-secret');
+  assert.equal(select('#reset-warning').textContent, messages('en').resetWarning);
+  await click('#cancel-reset');
+  assert.ok(!calls.some(call => call.path.endsWith('/reset')));
+  await click('#reset-secret');
+  await click('#confirm-reset');
+  assert.equal(select('#build-secret').textContent, 'replacement-secret');
+  await click('#copy-secret');
+  assert.equal(copied, 'replacement-secret');
+  navigator.clipboard.writeText = async () => { throw new Error('Clipboard permission denied'); };
+  await click('#copy-secret');
+  assert.equal(select('#build-secret-settings [role=alert]').textContent, messages('en').copyManually);
+  assert.equal(select('#build-secret').textContent, current);
 });
 
 test('login resubmits the autofilled password with exactly one factor and opens the replacement code', async t => {
@@ -354,24 +434,32 @@ test('single and bulk moderation use the documented payloads, preserve failed se
       return list(items, params);
     }
     mutations.push({ path, method, body });
-    return missing ? [404, { error: { code: 'NOT_FOUND' } }] : [200, { changedCount: 0, approvedListChanged: false }];
+    return missing ? [404, { error: { code: 'NOT_FOUND' } }]
+      : [200, { changedCount: path.includes('?ids=') ? 2 : 0, approvedListChanged: false }];
   });
   await open('/admin');
-  await click('#approve-site-2');
-  assert.equal(select('#moderation-result').textContent, 'Links changed: 0');
+  assert.equal(select('#approve-site-2').disabled, true);
+  await click('#select-site-2');
+  assert.equal(select('#bulk-approve').disabled, true);
+  assert.equal(select('#bulk-delete').disabled, false);
+  await click('#approve-site-1');
+  assert.equal(select('#moderation-result').textContent, messages('en').approveNone);
   await click('#select-page');
   await click('#bulk-approve');
   assert.equal(select('#select-page').checked, false);
   await click('#delete-site-1');
+  assert.equal(select('#moderation-result').textContent, messages('en').deleteNone);
   await click('#select-site-1');
   await click('#select-site-3');
   await click('#bulk-delete');
+  assert.equal(select('#moderation-result').textContent, 'Deleted 2 links.');
   await change('site-status', 'deleted');
   assert.match(select('#site-2').textContent, /Approved/);
   assert.match(select('#site-1').textContent, /Pending review/);
   assert.equal(select('#site-2 time').dateTime, '2026-01-01T01:00:00Z');
   assert.equal(select('#delete-site-2'), null);
   await click('#restore-site-1');
+  assert.equal(select('#moderation-result').textContent, messages('en').restoreNone);
   await click('#select-page');
   missing = true;
   await click('#bulk-restore');
@@ -380,8 +468,8 @@ test('single and bulk moderation use the documented payloads, preserve failed se
   await click('#moderation-result button');
   assert.equal(select('#select-page').checked, false);
   assert.deepEqual(mutations, [
-    { path: '/api/admin/v1/site/approve/2', method: 'PATCH', body: undefined },
-    { path: '/api/admin/v1/site/approve', method: 'POST', body: { ids: [3, 2, 1] } },
+    { path: '/api/admin/v1/site/approve/1', method: 'PATCH', body: undefined },
+    { path: '/api/admin/v1/site/approve', method: 'POST', body: { ids: [3, 1] } },
     { path: '/api/admin/v1/site/1', method: 'DELETE', body: undefined },
     { path: '/api/admin/v1/site?ids=1&ids=3', method: 'DELETE', body: undefined },
     { path: '/api/admin/v1/site/restore/1', method: 'PATCH', body: undefined },
@@ -527,6 +615,24 @@ test('committed publication changes offer deployment, dismissal sends nothing, a
   assert.equal(select('#deployment-toast h2').textContent, messages('en').deploySuccess);
   await click('#logout');
   assert.equal(select('#deployment-toast'), null);
+});
+
+test('the result toast expires independently of the deployment confirmation', async t => {
+  mockDeployment(t, { enabled: true, targets: [{ id: 1, name: 'Build' }] });
+  await open('/admin');
+  let expire;
+  const original = window.setTimeout.bind(window);
+  t.mock.method(window, 'setTimeout', (fn, ms, ...args) => {
+    if (ms !== 5000) return original(fn, ms, ...args);
+    expire = fn;
+    return 0;
+  });
+  await click('#approve-site-1');
+  assert.equal(select('.toast-stack #moderation-result').textContent, 'Approved 1 link.');
+  assert.ok(select('.toast-stack #confirm-deploy'));
+  await act(() => expire());
+  assert.equal(select('#moderation-result'), null);
+  assert.ok(select('#confirm-deploy'));
 });
 
 test('a moderation change during an older delivery preserves its confirmation and the earlier outcome', async t => {

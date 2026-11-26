@@ -122,7 +122,10 @@ html body {
 .webhook-list li { display: flex; align-items: center; gap: .4rem; border-block-end: 1px solid var(--edge); padding: .6rem 0; }
 .webhook-list li > div { flex: 1; overflow-wrap: anywhere; }
 .webhook-list small { display: block; color: var(--muted); }
-.deployment-toast { position: fixed; z-index: 10; bottom: 1.25rem; right: 1.25rem; width: min(25rem, calc(100vw - 2.5rem)); max-height: 60vh; overflow: auto; box-sizing: border-box; padding: 1rem; border: 1px solid var(--edge); border-top: 3px solid var(--accent); border-radius: .7rem; box-shadow: 0 .5rem 2.5rem #13291d33; background: var(--surface); }
+.toast-stack { position: fixed; display: grid; gap: .6rem; z-index: 10; bottom: 1.25rem; right: 1.25rem; width: min(25rem, calc(100vw - 2.5rem)); max-height: calc(100vh - 2.5rem); overflow: auto; }
+.result-toast, .deployment-toast { box-sizing: border-box; padding: 1rem; border: 1px solid var(--edge); border-top: 3px solid var(--accent); border-radius: .7rem; box-shadow: 0 .5rem 2.5rem #13291d33; background: var(--surface); }
 #root .deployment-toast h2 { flex: 1; font-size: 1rem; }
 .deployment-toast .section-heading { flex-wrap: nowrap; }
 .deployment-toast ul { padding-inline-start: 1.3rem; overflow-wrap: anywhere; }
+#build-secret { margin-block-end: .8rem; }
+.reset-confirmation { margin-block-start: 1rem; }

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from 'rsuite';
 import { passkey, request, settings } from './api.js';
-import { Feedback, Field, onForm, Submit, TotpField, useAction } from './forms.jsx';
+import { Feedback, Field, newPasswordRules, onForm, Submit, TotpField, useAction } from './forms.jsx';
 
 function PasswordSettings({ t, username }) {
   const action = useAction();
@@ -17,11 +17,52 @@ function PasswordSettings({ t, username }) {
     }))}>
       <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
       <Field name="currentPassword" type="password" label={t.currentPassword} autoComplete="current-password" />
-      <Field name="newPassword" type="password" label={t.newPassword} autoComplete="new-password"
-        passwordrules="minlength: 15; maxlength: 128;" hint={t.passwordHint} />
+      <Field name="newPassword" type="password" label={t.newPassword} {...newPasswordRules} hint={t.passwordHint} title={t.passwordHint} />
       <Feedback message={action.message} t={t} />
       <Submit busy={action.busy}>{t.changePassword}</Submit>
     </form>
+  </section>;
+}
+
+function BuildSecretSettings({ t }) {
+  const action = useAction();
+  const [secret, setSecret] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const path = settings + '/build-secret';
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(secret);
+      return 'copied';
+    } catch {
+      throw Object.assign(new Error(), { code: 'copyManually' });
+    }
+  }
+
+  return <section className="card" id="build-secret-settings">
+    <h2>{t.buildSecret}</h2>
+    <p>{t.buildSecretHint}</p>
+    {secret && <output id="build-secret" className="secret" aria-label={t.buildSecret}>{secret}</output>}
+    <div className="actions">
+      <Button id="show-secret" disabled={action.busy} onClick={() => action.run(async () => {
+        setSecret(secret ? null : (await request(path)).secret);
+      })}>{secret ? t.hide : t.show}</Button>
+      <Button id="copy-secret" disabled={!secret || action.busy} onClick={() => action.run(copy)}>{t.copy}</Button>
+      <Button id="reset-secret" disabled={action.busy || confirming} onClick={() => setConfirming(true)}>{t.reset}</Button>
+    </div>
+    {confirming && <div className="reset-confirmation">
+      <p id="reset-warning">{t.resetWarning}</p>
+      <div className="actions">
+        <Button id="confirm-reset" aria-describedby="reset-warning" disabled={action.busy} onClick={() => action.run(async () => {
+          const result = await request(path + '/reset', 'POST', {});
+          setSecret(result.secret);
+          setConfirming(false);
+          return 'secretReset';
+        })}>{t.confirmReset}</Button>
+        <Button id="cancel-reset" disabled={action.busy} onClick={() => setConfirming(false)}>{t.cancel}</Button>
+      </div>
+    </div>}
+    <Feedback message={action.message} t={t} />
   </section>;
 }
 
@@ -138,6 +179,7 @@ export function Settings({ t, children }) {
   return <main className="content"><h1>{t.account}</h1>
     {error ? <><Feedback message={error} t={t} /><Button onClick={() => setAttempt(attempt + 1)}>{t.retry}</Button></>
       : data ? <>
+        <BuildSecretSettings t={t} />
         <PasswordSettings t={t} username={data.account.username} />
         <AuthenticatorSettings t={t} initialEnabled={data.account.totpEnabled} replacement={data.replacement} />
         <PasskeySettings t={t} initialKeys={data.keys} />

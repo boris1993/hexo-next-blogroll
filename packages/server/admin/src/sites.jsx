@@ -4,7 +4,12 @@ import React, { useEffect, useState } from 'react';
 import { Button, Input } from 'rsuite';
 import { moderate, request } from './api.js';
 
-export function Sites({ t, language, onPublishedChange }) {
+function eligible(site, operation) {
+  if (site.deletedAt) return operation === 'restore';
+  return operation === 'delete' || (operation === 'approve' && !site.isApproved);
+}
+
+export function Sites({ t, language, onPublishedChange, children }) {
   const [filters, setFilters] = useState({ status: 'all', q: '', page: 1, limit: 10 });
   const [result, setResult] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -31,6 +36,12 @@ export function Sites({ t, language, onPublishedChange }) {
     return () => { active = false; };
   }, [filters]);
 
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
   function reload(changes = {}) {
     setSelected([]);
     setFailed(false);
@@ -43,12 +54,19 @@ export function Sites({ t, language, onPublishedChange }) {
     reload({ page: 1, ...changes });
   }
 
+  function selectedFor(operation) {
+    const applicable = result.items.filter(site => eligible(site, operation)).map(site => site.id);
+    return selected.filter(id => applicable.includes(id));
+  }
+
   async function mutate(operation, id) {
     setBusy(true);
     setNotice(null);
     try {
-      const response = await moderate(operation, id ? [id] : selected, !id);
-      setNotice({ changedCount: response.changedCount });
+      const response = await moderate(operation, id ? [id] : selectedFor(operation), !id);
+      const { changedCount } = response;
+      const suffix = changedCount === 0 ? 'None' : changedCount === 1 ? 'One' : 'Count';
+      setNotice({ key: operation + suffix, changedCount });
       reload();
       if (response.approvedListChanged) onPublishedChange();
     } catch (error) {
@@ -60,7 +78,7 @@ export function Sites({ t, language, onPublishedChange }) {
 
   const allSelected = selected.length > 0 && selected.length === result?.items.length;
   const pages = Math.max(1, Math.ceil((result?.total || 0) / limit));
-  return <main className="content moderation">
+  return <><main className="content moderation">
     <h1>{t.sites}</h1>
     <div className="card">
       <div className="site-filters">
@@ -74,19 +92,13 @@ export function Sites({ t, language, onPublishedChange }) {
           </select>
         </label>
       </div>
-      {notice && <div id="moderation-result" role={notice.error ? 'alert' : 'status'} className={notice.error ? 'error' : 'success'}>
-        {notice.error ? <>
-          {t[notice.error] || t.requestError}
-          <Button appearance="link" onClick={() => filter({ page })}>{t.refresh}</Button>
-        </> : t.changedCount.replace('{count}', notice.changedCount)}
-      </div>}
       {failed ? <div id="sites-error" role="alert"><p>{t.listFailed}</p>
         <Button onClick={() => reload()}>{t.retry}</Button></div>
         : !result ? <p role="status">{t.loading}</p> : <>
           <div className="bulk-toolbar">
             <span id="site-count">{t.totalSites.replace('{count}', result.total)}</span>
             <span>{t.selected.replace('{count}', selected.length)}</span>
-            {operations.map(op => <Button key={op} id={'bulk-' + op} disabled={busy || !selected.length}
+            {operations.map(op => <Button key={op} id={'bulk-' + op} disabled={busy || !selectedFor(op).length}
               onClick={() => mutate(op)}>{t[op]}</Button>)}
           </div>
           {result.items.length ? <div className="table-scroll">
@@ -108,7 +120,7 @@ export function Sites({ t, language, onPublishedChange }) {
               <td><span className="state">{site.isApproved ? t.approved : t.pending}</span></td>
               {trashed && <td><time dateTime={site.deletedAt}>{new Date(site.deletedAt).toLocaleString(language)}</time></td>}
               <td><div className="row-actions">{operations.map(op => <Button key={op} id={op + '-site-' + site.id}
-                disabled={busy} onClick={() => mutate(op, site.id)} appearance="subtle">{t[op]}</Button>)}</div></td>
+                disabled={busy || !eligible(site, op)} onClick={() => mutate(op, site.id)} appearance="subtle">{t[op]}</Button>)}</div></td>
             </tr>)}</tbody></table>
           </div> : <p id="sites-empty" role="status">{t.noSites}</p>}
           <div className="pager">
@@ -122,5 +134,15 @@ export function Sites({ t, language, onPublishedChange }) {
           </div>
         </>}
     </div>
-  </main>;
+  </main>
+    <div className="toast-stack">
+      {notice && <div id="moderation-result" role={notice.error ? 'alert' : 'status'} className="result-toast">
+        {notice.error ? <>
+          {t[notice.error] || t.requestError}
+          <Button appearance="link" onClick={() => filter({ page })}>{t.refresh}</Button>
+        </> : t[notice.key].replace('{count}', notice.changedCount)}
+      </div>}
+      {children}
+    </div>
+  </>;
 }

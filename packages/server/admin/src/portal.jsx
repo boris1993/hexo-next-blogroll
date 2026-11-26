@@ -68,6 +68,7 @@ function AdminPanel({ settingsPage, language, t }) {
     window.scrollTo(0, 0);
   }
 
+  const deploymentToast = <DeploymentToast deployment={deployment} t={t} />;
   return <>
     <nav className="nav"><div className="bar-inner">
       <a href="/admin" onClick={navigate} aria-current={!settingsPage ? 'page' : undefined}>{t.sites}</a>
@@ -80,8 +81,9 @@ function AdminPanel({ settingsPage, language, t }) {
       })}>{t.logout}</Button>
     </div></nav>
     <Feedback message={logout.message} t={t} />
-    {settingsPage ? <Settings t={t}><WebhookSettings deployment={deployment} t={t} /></Settings>
-      : <Sites t={t} language={language} onPublishedChange={deployment.offer} />}
-    <DeploymentToast deployment={deployment} t={t} />
+    {settingsPage ? <>
+      <Settings t={t}><WebhookSettings deployment={deployment} t={t} /></Settings>
+      <div className="toast-stack">{deploymentToast}</div>
+    </> : <Sites t={t} language={language} onPublishedChange={deployment.offer}>{deploymentToast}</Sites>}
   </>;
 }

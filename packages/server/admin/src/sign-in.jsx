@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Button } from 'rsuite';
 import { passkey, request } from './api.js';
-import { Feedback, Field, onForm, Submit, TotpField, useAction } from './forms.jsx';
+import { Feedback, Field, newPasswordRules, onForm, Submit, TotpField, useAction } from './forms.jsx';
 
 export function SignIn({ register, t }) {
   const action = useAction();
@@ -35,8 +35,8 @@ export function SignIn({ register, t }) {
     <form id={register ? 'register-form' : 'login-form'} method="post"
       onSubmit={onForm(values => action.run(() => submit(values)))}>
       <Field name="username" label={t.username} autoComplete="username" autoCapitalize="none" spellCheck={false} />
-      <Field name="password" label={t.password} type="password" autoComplete={register ? 'new-password' : 'current-password'}
-        hint={register && t.passwordHint} passwordrules={register ? 'minlength: 15; maxlength: 128;' : undefined} />
+      <Field name="password" label={t.password} type="password" {...(register ? newPasswordRules : { autoComplete: 'current-password' })}
+        hint={register && t.passwordHint} title={register ? t.passwordHint : undefined} />
       {factor && <div className="second-factor">
         {factor === 'totpCode'
           ? <TotpField t={t} autoFocus />
