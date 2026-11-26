@@ -1,0 +1,10 @@
+name = "hexo_plugin"
+description = "Own the NexT plugin's submission form, build-time link generation, and tests for both."
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+developer_instructions = """
+Implement the client behavior specified in APIS.md for the current milestone in packages/plugin/.
+Keep browser submission credentials separate from Hexo build credentials. Read the build secret only during site generation.
+Use jsdom to verify form behavior and the existing Hexo lifecycle tests to verify site generation and incremental builds.
+If the server contract leaves a case unspecified, report the request, expected response, and affected behavior to the main agent.
+"""
