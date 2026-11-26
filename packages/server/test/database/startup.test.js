@@ -6,6 +6,7 @@ import test from 'node:test';
 import { startServer } from '../../index.js';
 import { databaseConfig } from '../../core/database/config.js';
 import { openDatabase } from '../../core/database/adapter.js';
+import { migrate } from '../../core/database/migrate.js';
 
 for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
@@ -101,3 +102,17 @@ for (const type of ['MYSQL', 'PG']) {
     }
   });
 }
+
+test('concurrent MySQL migrations leave pooled connections available for DDL', {
+  skip: !process.env.TEST_MYSQL_URL && 'set TEST_MYSQL_URL to a server with CREATE DATABASE permission',
+}, async t => {
+  const { env } = await freshDatabase(t, process.env.TEST_MYSQL_URL);
+  const db = openDatabase(databaseConfig(env));
+  try {
+    // Eight cold starts share a pool of five connections.
+    await Promise.all(Array.from({ length: 8 }, () => migrate(db)));
+    assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations'), [{ version: 1 }]);
+  } finally {
+    await db.close();
+  }
+});

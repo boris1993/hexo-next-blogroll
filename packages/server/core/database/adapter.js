@@ -3,15 +3,15 @@
 import mysql from 'mysql2/promise';
 import pg from 'pg';
 
-export function openDatabase({ dialect, options }) {
+export function openDatabase({ dialect, options }, { hyperdrive = false } = {}) {
   const isMysql = dialect === 'mysql';
   const pool = isMysql
-    ? mysql.createPool({ ...options, timezone: 'Z', charset: 'utf8mb4', connectionLimit: 5, supportBigNumbers: true })
+    ? mysql.createPool({ ...options, timezone: 'Z', charset: 'utf8mb4', connectionLimit: 5, supportBigNumbers: true, disableEval: hyperdrive })
     : new pg.Pool({
       port: 5432, ssl: false, ...options,
       password: () => options.password ?? '',
       client_encoding: 'UTF8', sslnegotiation: 'postgres',
-      max: 5, options: '-c timezone=UTC',
+      max: 5, ...(hyperdrive ? {} : { options: '-c timezone=UTC' }),
     });
 
   if (!isMysql) pool.on('error', () => console.error('PostgreSQL discarded an idle database connection'));
@@ -20,6 +20,15 @@ export function openDatabase({ dialect, options }) {
     const connection = isMysql ? await pool.getConnection() : await pool.connect();
     async function query(sql, params = []) {
       if (isMysql) {
+        if (hyperdrive) {
+          // The proxy supports the text protocol. Hex literals keep arbitrary
+          // strings and bytes independent of the origin's SQL escaping mode.
+          const values = params.map(value => typeof value === 'string'
+            ? mysql.raw(`CONVERT(X'${Buffer.from(value).toString('hex')}' USING utf8mb4)`)
+            : value);
+          const [rows] = await connection.query(sql, values);
+          return rows;
+        }
         const [rows] = params.length ? await connection.execute(sql, params) : await connection.query(sql);
         return rows;
       }
@@ -30,7 +39,7 @@ export function openDatabase({ dialect, options }) {
       return rows;
     }
     try {
-      if (isMysql) {
+      if (isMysql && !hyperdrive) {
         await query("SET SESSION time_zone = '+00:00', sql_mode = CONCAT_WS(',', NULLIF(@@sql_mode, ''), 'STRICT_ALL_TABLES')");
       }
       return await work({ dialect, query });

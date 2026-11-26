@@ -11,17 +11,20 @@ import { approvedSites } from './public-api/sites.js';
 
 export async function createApplication(env, dependencies = {}) {
   const database = openDatabase(databaseConfig(env));
-  const { fetch = globalThis.fetch } = dependencies;
-  let list;
-  let admin;
   try {
-    list = approvedSites(database, env);
-    admin = adminRoutes(database, env, { ...dependencies, invalidateSites: list.invalidate });
+    const application = bindApplication(database, env, dependencies);
     await migrate(database);
+    return application;
   } catch (error) {
     await database.close();
     throw error;
   }
+}
+
+export function bindApplication(database, env, dependencies = {}) {
+  const { fetch = globalThis.fetch } = dependencies;
+  const list = approvedSites(database, env);
+  const admin = adminRoutes(database, env, { ...dependencies, invalidateSites: list.invalidate });
   return {
     database,
     async fetch(request) {

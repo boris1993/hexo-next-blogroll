@@ -32,7 +32,7 @@ export function databaseConfig(env) {
       if (name !== 'sslmode' || !['require', 'verify-full'].includes(value)) {
         throw new Error('Unsupported database URL option');
       }
-      options.ssl = { rejectUnauthorized: true };
+      options.ssl = engine === 'mysql' ? { rejectUnauthorized: true, verifyIdentity: true } : { rejectUnauthorized: true };
     }
     assign('host', url.hostname.replace(/^\[|\]$/g, ''));
     if (url.port) assign('port', url.port);

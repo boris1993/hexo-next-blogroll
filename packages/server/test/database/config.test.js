@@ -12,6 +12,10 @@ test('prefixed connection settings and equivalent URL fields can be combined', (
     dialect: 'postgres',
     options: { host: '::1', database: 'blogroll', port: 5433, user: 'owner', password: 'p@ss', ssl: { rejectUnauthorized: true } },
   });
+  for (const mode of ['require', 'verify-full']) {
+    assert.deepEqual(databaseConfig({ DATABASE_URL: `mysql://owner@db/blogroll?sslmode=${mode}` }).options.ssl,
+      { rejectUnauthorized: true, verifyIdentity: true });
+  }
   assert.deepEqual(databaseConfig({ MYSQL_HOST: 'db', MYSQL_DB_USER: 'user', MYSQL_DATABASE: 'schema' }), {
     dialect: 'mysql', options: { host: 'db', database: 'schema', user: 'user' },
   });
