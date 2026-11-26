@@ -39,7 +39,7 @@ export function Portal() {
     <header className="topbar"><div className="bar-inner">
       <div className="brand"><span aria-hidden="true" className="brand-icon" />Blogroll <span className="brand-caption">{t.admin}</span></div>
       <div className="preferences">
-        <Dropdown id="language" aria-label={t.language} title={<FontAwesomeIcon icon={faLanguage} aria-hidden="true" />}
+        <Dropdown id="language" appearance="subtle" aria-label={t.language} title={<FontAwesomeIcon icon={faLanguage} aria-hidden="true" />}
           noCaret placement="bottomEnd" activeKey={language} onSelect={value => {
             setLanguage(value);
             preference('language', value);

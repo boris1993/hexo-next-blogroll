@@ -120,6 +120,7 @@ async function assertPreferences(language, dark) {
   const icon = dark ? '[data-prefix=fas][data-icon=moon]' : '[data-prefix=far][data-icon=sun]';
   assert.ok(select('.preferences ' + icon));
   assert.equal(select('#language').getAttribute('aria-label'), messages(language).language);
+  assert.equal(select('#language').getAttribute('data-appearance'), 'subtle');
   assert.ok(select('#language [data-prefix=fas][data-icon=language]'));
   assert.equal(select('#language').textContent, '');
   await click('#language');
