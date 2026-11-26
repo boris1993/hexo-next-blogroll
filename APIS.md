@@ -36,6 +36,7 @@ Invalid input returns `400 INVALID_FIELD`. Missing or invalid credentials return
 A rejected admin origin returns `403 ORIGIN_DENIED`.
 An unknown resource returns `404 NOT_FOUND`. Throttled requests return `429 RATE_LIMITED`.
 Reject malformed JSON with `400 INVALID_JSON` and unsupported body types with `415 UNSUPPORTED_MEDIA_TYPE`.
+JSON bodies over 32 KiB return `413 PAYLOAD_TOO_LARGE`.
 Unexpected failures use `500 INTERNAL_ERROR`.
 Route-specific codes below use the same envelope.
 
@@ -49,6 +50,10 @@ The generator cache lives inside the service.
 
 ### `POST /api/v1/submit`
 
+The NexT form can be hosted on a separate origin and sends JSON without browser credentials.
+`OPTIONS /api/v1/submit` returns `204` and allows the `POST` method and the `Content-Type` header.
+The preflight and every submit response include `Access-Control-Allow-Origin: *`.
+
 ```json
 {
   "siteName": "Alice's blog",
@@ -61,6 +66,7 @@ The generator cache lives inside the service.
 
 1. Require all five fields to be nonempty strings.
    Check the four raw site fields for line breaks before trimming or parsing, including CR, LF and Unicode line separators.
+   Reject NUL and ill-formed Unicode. The Turnstile token accepts up to 2048 characters.
    Reject invalid input before contacting Cloudflare.
    Trim the site fields.
    `siteName` and `siteDescription` each accept 1 to 20 Unicode code points after trimming.
@@ -69,7 +75,7 @@ The generator cache lives inside the service.
    Store `url.href`, including any path, query or fragment.
    Preserve path case.
    Never fetch either submitted URL. [Node.js URL API](https://nodejs.org/api/url.html#the-whatwg-url-api)
-3. Call Siteverify with the server-side Turnstile secret and the submitted token.
+3. Call Siteverify with the server-side `TURNSTILE_SECRET_KEY` and the submitted token.
    Require a successful result with the widget action `blogroll_submit`.
    If Siteverify rejects the token or the action differs, return `400 INVALID_TURNSTILE`.
    Return `503 TURNSTILE_UNAVAILABLE` when a service, network or configuration failure prevents verification.
@@ -88,7 +94,9 @@ It clears the four site fields only after `201`.
 
 Check the build bearer secret on every request, including cache hits.
 A missing or invalid secret returns `401 UNAUTHENTICATED` with `WWW-Authenticate: Bearer`.
-Throttle this route in the service or deployment platform.
+The service limits each running instance to 60 authenticated requests per minute by default.
+Set `BLOGROLL_SITES_LIMIT_PER_MINUTE` to change that limit.
+Set `BLOGROLL_BUILD_SECRET` to the same value on the server and in the build environment.
 The build reads the secret at generation time.
 
 Return `200` with a bare array of approved, non-deleted sites in ascending database ID order.

@@ -5,8 +5,8 @@ import { Readable } from 'node:stream';
 import { once } from 'node:events';
 import { createApplication } from './core/application.js';
 
-export async function startServer(env = process.env) {
-  const app = await createApplication(env);
+export async function startServer(env = process.env, dependencies) {
+  const app = await createApplication(env, dependencies);
   const server = createServer(async (incoming, outgoing) => {
     try {
       const request = new Request(new URL(incoming.url, 'http://localhost'), {
@@ -16,6 +16,7 @@ export async function startServer(env = process.env) {
         duplex: 'half',
       });
       const response = await app.fetch(request);
+      incoming.resume();
       const headers = Object.fromEntries(response.headers);
       if (headers['set-cookie']) headers['set-cookie'] = response.headers.getSetCookie();
       outgoing.writeHead(response.status, headers);

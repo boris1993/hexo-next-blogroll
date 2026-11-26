@@ -6,7 +6,7 @@ import pg from 'pg';
 export function openDatabase({ dialect, options }) {
   const isMysql = dialect === 'mysql';
   const pool = isMysql
-    ? mysql.createPool({ ...options, timezone: 'Z', charset: 'utf8mb4', connectionLimit: 5 })
+    ? mysql.createPool({ ...options, timezone: 'Z', charset: 'utf8mb4', connectionLimit: 5, supportBigNumbers: true })
     : new pg.Pool({
       port: 5432, ssl: false, ...options,
       password: () => options.password ?? '',
@@ -20,7 +20,7 @@ export function openDatabase({ dialect, options }) {
     const connection = isMysql ? await pool.getConnection() : await pool.connect();
     async function query(sql, params = []) {
       if (isMysql) {
-        const [rows] = await connection.execute(sql, params);
+        const [rows] = params.length ? await connection.execute(sql, params) : await connection.query(sql);
         return rows;
       }
       // Queries use ? exclusively for bound parameters.

@@ -12,7 +12,8 @@ The contracts cover [HTTP behavior](APIS.md) and [storage](DATABASE_SCHEMA.md).
 - [x] Validate plugin configuration and cover rendering and regeneration in the [Hexo lifecycle tests](packages/plugin/test/integration/lifecycle.test.js).
 
 The service starts with persistent storage on MySQL and PostgreSQL.
-Milestone 2 adds the public API. The NexT clients have passed tests with stubbed responses and await integration with the running service.
+The public API accepts verified submissions and serves the approved list to authenticated builds.
+The NexT clients have passed integration tests with the running service.
 
 ## Ownership and handoff
 
@@ -39,13 +40,15 @@ The scoped suite ran against MySQL 8.4 and PostgreSQL 17 with no skips. Both eng
 
 Requires the working storage layer from milestone 1. Both public routes follow the [submission and generation contract](APIS.md#submission-and-generation).
 
-- [ ] `server_fullstack` Implement `POST /api/v1/submit` with local validation, URL normalization and Turnstile Siteverify.
+- [x] `server_fullstack` Implement `POST /api/v1/submit` with local validation, URL normalization and Turnstile Siteverify.
   Verify a pending row on success, no write on verification failure and a conflict for a duplicate URL even in the trash.
-- [ ] `server_fullstack` Implement the cached, throttled `GET /api/v1/sites`.
+- [x] `server_fullstack` Implement the cached, throttled `GET /api/v1/sites`.
   Require the build bearer secret on every request and return live approved sites in ascending ID order.
   Return an empty array when none qualify.
   Hand both running routes to `hexo_plugin` for integration.
-- [ ] `reviewer` Compare both routes to the wire contract and check that an invalid bearer token cannot read a warmed cache.
+- [x] `reviewer` Compare both routes to the wire contract and check that an invalid bearer token cannot read a warmed cache.
+
+The scoped suite passed on MySQL and PostgreSQL with Siteverify responses controlled at the external HTTP boundary.
 
 ## 3. Connect the NexT form and generator
 

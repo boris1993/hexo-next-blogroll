@@ -1,7 +1,7 @@
 'use strict';
 
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { freshDatabase } from '../../test-support/database.js';
 import test from 'node:test';
 import { startServer } from '../../index.js';
 import { databaseConfig } from '../../core/database/config.js';
@@ -12,19 +12,7 @@ for (const type of ['MYSQL', 'PG']) {
   test(`${type} migrates before listening, resumes after failure and preserves data on restart`, {
     skip: !source && `set TEST_${type}_URL to a server with CREATE DATABASE permission`,
   }, async t => {
-    const root = openDatabase(databaseConfig({ DATABASE_URL: source }));
-    const name = 'blogroll_test_' + randomUUID().replaceAll('-', '');
-    await root.query('CREATE DATABASE ' + name + (type === 'PG' ? " ENCODING 'UTF8' TEMPLATE template0" : ''));
-    t.after(async () => {
-      try {
-        await root.query('DROP DATABASE ' + name);
-      } finally {
-        await root.close();
-      }
-    });
-    const url = new URL(source);
-    url.pathname = '/' + name;
-    const env = { DATABASE_URL: url.href, HOST: '127.0.0.1', PORT: '0' };
+    const { root, env } = await freshDatabase(t, source);
     const db = openDatabase(databaseConfig(env));
     try {
       await db.query('CREATE TABLE schema_migrations (version integer PRIMARY KEY)');
