@@ -1,7 +1,10 @@
 'use strict';
 
 import React, { useEffect, useState } from 'react';
-import { Button, CustomProvider } from 'rsuite';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faSun as regularFaSun } from '@fortawesome/free-regular-svg-icons';
+import { faCheck, faLanguage, faMoon as solidFaMoon } from '@fortawesome/free-solid-svg-icons';
+import { Button, CustomProvider, Dropdown, Toggle, VisuallyHidden } from 'rsuite';
 import { DeploymentToast, useDeployment, WebhookSettings } from './deployment.jsx';
 import { request } from './api.js';
 import { Feedback, useAction } from './forms.jsx';
@@ -36,18 +39,25 @@ export function Portal() {
     <header className="topbar"><div className="bar-inner">
       <div className="brand"><span aria-hidden="true" className="brand-icon" />Blogroll <span className="brand-caption">{t.admin}</span></div>
       <div className="preferences">
-        <label htmlFor="theme">{t.theme}
-          <select id="theme" value={theme} onChange={event => {
-            setTheme(event.target.value);
-            preference('theme', event.target.value);
-          }}><option value="light">{t.light}</option><option value="dark">{t.dark}</option></select>
-        </label>
-        <label htmlFor="language">{t.language}
-          <select id="language" value={language} onChange={event => {
-            setLanguage(event.target.value);
-            preference('language', event.target.value);
-          }}>{Object.entries(languages).map(([value, name]) => <option key={value} value={value} lang={value}>{name}</option>)}</select>
-        </label>
+        <Dropdown id="language" aria-label={t.language} title={<FontAwesomeIcon icon={faLanguage} aria-hidden="true" />}
+          noCaret placement="bottomEnd" activeKey={language} onSelect={value => {
+            setLanguage(value);
+            preference('language', value);
+          }}>
+          {Object.entries(languages).map(([value, name]) => <Dropdown.Item key={value} eventKey={value}
+            lang={value} aria-current={value === language || undefined} aria-checked={undefined}
+            icon={<FontAwesomeIcon icon={faCheck} aria-hidden="true" style={{ visibility: value === language ? 'visible' : 'hidden' }} />}>
+            {name}
+          </Dropdown.Item>)}
+        </Dropdown>
+        <Toggle id="theme" label={<VisuallyHidden>{t.darkMode}</VisuallyHidden>} color="blue"
+          checked={theme === 'dark'} checkedChildren={<FontAwesomeIcon icon={solidFaMoon} aria-hidden="true" />}
+          unCheckedChildren={<FontAwesomeIcon icon={regularFaSun} aria-hidden="true" />}
+          onChange={checked => {
+            const value = checked ? 'dark' : 'light';
+            setTheme(value);
+            preference('theme', value);
+          }} />
       </div>
     </div></header>
     {signedIn ? <AdminPanel settingsPage={settingsPage} language={language} t={t} /> : <SignIn t={t} register={register} />}

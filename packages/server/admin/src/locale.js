@@ -3,9 +3,7 @@
 export const languages = { en: 'English', 'zh-hans': '简体中文', 'zh-hant': '繁體中文' };
 
 const translations = {
-  theme: ['Theme', '主题', '主題'],
-  light: ['Light', '浅色', '淺色'],
-  dark: ['Dark', '深色', '深色'],
+  darkMode: ['Dark mode', '深色模式', '深色模式'],
   language: ['Language', '语言', '語言'],
   admin: ['Administration', '管理后台', '管理後台'],
   login: ['Sign in', '登录', '登入'],

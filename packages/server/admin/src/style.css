@@ -40,9 +40,7 @@ html body {
 .brand-icon::before, .brand-icon::after { content: ''; position: absolute; width: .9rem; height: .5rem; border: 2px solid #fff; box-sizing: border-box; border-radius: .45rem; transform: rotate(-42deg); }
 .brand-icon::before { left: .33rem; top: .88rem; }
 .brand-icon::after { left: .77rem; top: .58rem; }
-.preferences { margin-inline-start: auto; display: flex; align-items: center; gap: 1rem; }
-.preferences label { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8rem; }
-.preferences select { padding: .36rem; border: 1px solid var(--edge); border-radius: .4rem; background: var(--surface); color: var(--ink); font: inherit; }
+.preferences { margin-inline-start: auto; display: flex; align-items: center; gap: .45rem; }
 .nav .bar-inner { padding-block: 0; }
 .nav a { padding: .8rem 0; color: var(--muted); font-size: .91rem; font-weight: 600; border-bottom: 2px solid transparent; }
 .nav a[aria-current] { color: var(--accent); border-bottom-color: currentColor; }
@@ -85,8 +83,6 @@ html body {
 @media (max-width: 650px) {
   .bar-inner { padding-inline: 1rem; flex-wrap: wrap; gap: .6rem; }
   .brand-caption { display: none; }
-  .preferences { gap: .55rem; }
-  .preferences label { flex-direction: column; align-items: start; gap: .12rem; }
   .nav a { font-size: .84rem; }
 }
 .moderation { max-width: 68rem; }

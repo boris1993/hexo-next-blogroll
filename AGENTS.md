@@ -220,7 +220,10 @@ Retrying a deployment calls all currently configured webhooks again.
 On the UI side, admin panel should support both light and dark mode. Theme selection should be persisted in the browser. Fallback to light theme when not set.
 Admin panel should support multi-language(`zh-hans`, `zh-hant`, `en`).
 Language selection should be persisted in the browser. Detect automatically when the language setting is not persisted. Fallback to `en` when language detection failed.
-Theme and language selector should appear on the register, login, and main page.
+Show the language control and theme switch side by side in the shared header on registration, login, link management, and settings.
+Use an RSuite Dropdown with a Font Awesome language icon as the button and a checkmark on the current language. Align its menu with the right edge of the button.
+Use an RSuite Toggle for dark mode. The blue on state shows the solid Font Awesome moon, and the off state shows the regular sun.
+Give both controls localized accessible names, support keyboard operation, and expose the selected language and switch state to assistive technology.
 In the link management page, `select all` should only select items displayed on the current page. Clear selection when filter updated or another page is chosen.
 The list showing the links should display both is approved and is deleted, in case the admin user want to confirm which state this record will turn to when recovering the deleted items.
 Should use appropriate descriptive text in the list showing the links when there's no link can be displayed or when failed to fetch.

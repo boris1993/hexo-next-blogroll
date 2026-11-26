@@ -10,7 +10,7 @@ import React, { act } from 'react';
 import { transformWithOxc } from 'vite';
 import { detectLanguage, languages, messages } from '../../admin/src/locale.js';
 
-const dom = new JSDOM('<div id="test"></div>', { url: 'https://owner.test/admin' });
+const dom = new JSDOM('<div id="test"></div>', { url: 'https://owner.test/admin', pretendToBeVisual: true });
 const { window } = dom;
 const { document } = window;
 const select = selector => document.querySelector(selector);
@@ -49,6 +49,7 @@ before(async () => {
     return target[key];
   } });
   Object.assign(globalThis, { document, localStorage: window.localStorage, FormData: window.FormData, IS_REACT_ACT_ENVIRONMENT: true });
+  globalThis.requestAnimationFrame = window.requestAnimationFrame.bind(window);
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: window.navigator });
   window.scrollTo = () => {};
   window.HTMLElement.prototype.scrollIntoView = () => {};
@@ -102,6 +103,62 @@ async function click(selector) {
   await act(async () => { select(selector).click(); });
 }
 
+const themeSwitch = '.preferences [role=switch]';
+const languageOption = key => `[role=menuitem][data-event-key="${key}"]`;
+
+async function chooseLanguage(key) {
+  await click('#language');
+  await click(languageOption(key));
+  assert.notEqual(select('#language').getAttribute('aria-expanded'), 'true');
+}
+
+async function assertPreferences(language, dark) {
+  const toggle = select(themeSwitch);
+  assert.equal(toggle.checked, dark);
+  assert.equal(toggle.getAttribute('aria-checked'), String(dark));
+  assert.equal(document.getElementById(toggle.getAttribute('aria-labelledby')).textContent, messages(language).darkMode);
+  const icon = dark ? '[data-prefix=fas][data-icon=moon]' : '[data-prefix=far][data-icon=sun]';
+  assert.ok(select('.preferences ' + icon));
+  assert.equal(select('#language').getAttribute('aria-label'), messages(language).language);
+  assert.ok(select('#language [data-prefix=fas][data-icon=language]'));
+  assert.equal(select('#language').textContent, '');
+  await click('#language');
+  for (const [key, name] of Object.entries(languages)) {
+    const option = select(languageOption(key));
+    assert.equal(option.textContent, name);
+    assert.equal(option.getAttribute('aria-current'), key === language ? 'true' : null);
+    const check = option.querySelector('[data-prefix=fas][data-icon=check]');
+    assert.equal(window.getComputedStyle(check).visibility, key === language ? 'visible' : 'hidden');
+  }
+  await click('#language');
+}
+
+async function keydown(element, key) {
+  await act(() => element.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+}
+
+test('language menu supports keyboard navigation, selection and Escape with focus restored', async () => {
+  await open('/admin/login');
+  const button = select('#language');
+  button.focus();
+  await keydown(button, 'ArrowDown');
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  const menu = select('.preferences [role=menu]');
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  assert.equal(document.activeElement, menu);
+  await keydown(menu, 'ArrowDown');
+  assert.equal(menu.getAttribute('aria-activedescendant'), select(languageOption('zh-hans')).id);
+  await keydown(menu, 'Enter');
+  assert.equal(select('html').lang, 'zh-hans');
+  assert.notEqual(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(document.activeElement, button);
+  await keydown(button, 'Enter');
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  await keydown(select('.preferences [role=menu]'), 'Escape');
+  assert.notEqual(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(document.activeElement, button);
+});
+
 test('language negotiation follows browser preference order and explicit script', () => {
   for (const [tags, expected] of [
     [['ja', 'zh-Hant-CN'], 'zh-hant'], [['zh-Hans-HK'], 'zh-hans'], [['zh-MO'], 'zh-hant'],
@@ -119,12 +176,12 @@ test('registration uses localized native fields and preserves preferences on log
     : [201, { username: 'Owner' }]);
   await open('/admin/register');
   assert.equal(select('html').dataset.theme, 'light');
-  assert.equal(select('#language').value, 'zh-hant');
+  await assertPreferences('zh-hant', false);
   assert.equal(select('h1').textContent, '建立管理員帳號');
   assert.equal(select('#register-form').method, 'post');
   assert.equal(select('#password').autocomplete, 'new-password');
-  await change('theme', 'dark');
-  await change('language', 'zh-hans');
+  await click(themeSwitch);
+  await chooseLanguage('zh-hans');
   await submit('#register-form', { username: 'Owner', password: '  password with spaces  ' });
   assert.deepEqual(calls.at(-1).body, { username: 'Owner', password: '  password with spaces  ' });
   assert.equal(navigated, '/admin/login');
@@ -133,9 +190,12 @@ test('registration uses localized native fields and preserves preferences on log
     root = createRoot(select('#test'));
     await open(path);
     assert.equal(select('html').dataset.theme, 'dark');
-    assert.equal(select('#language').value, 'zh-hans');
+    await assertPreferences('zh-hans', true);
     assert.equal(select('h1').textContent, heading);
   }
+  await click(themeSwitch);
+  assert.equal(select('html').dataset.theme, 'light');
+  await assertPreferences('zh-hans', false);
 });
 
 test('navigation, headings and browser titles match in all three languages', async t => {
@@ -144,10 +204,11 @@ test('navigation, headings and browser titles match in all three languages', asy
   for (const [language, sites, settingsTitle] of [
     ['en', 'Manage links', 'Settings'], ['zh-hans', '友情链接管理', '设置'], ['zh-hant', '友情連結管理', '設定'],
   ]) {
-    await change('language', language);
+    await chooseLanguage(language);
     for (const [href, expected] of [['/admin/settings', settingsTitle], ['/admin', sites]]) {
       await click('nav a[href="' + href + '"]');
       assert.equal(select('nav [aria-current]').textContent, expected);
+      await assertPreferences(language, false);
       assert.equal(select('h1').textContent, expected);
       assert.equal(document.title, expected + ' · Blogroll');
     }
@@ -357,7 +418,7 @@ test('passkey configuration errors explain the hostname requirement in each sele
   await open('/admin/login');
   await click('#passkey-login');
   for (const language of Object.keys(languages)) {
-    await change('language', language);
+    await chooseLanguage(language);
     const message = select('[role=alert]').textContent;
     assert.match(message, /localhost/);
     assert.equal(message, messages(language).PASSKEY_UNAVAILABLE);
@@ -568,7 +629,7 @@ test('failed lists offer a localized retry and removing the last row on a page r
     return list(sites, new URL(path, 'https://owner.test').searchParams);
   });
   await open('/admin');
-  await change('language', 'zh-hant');
+  await chooseLanguage('zh-hant');
   assert.equal(select('#sites-error p').textContent, messages('zh-hant').listFailed);
   assert.equal(select('#sites-empty'), null);
   await click('#sites-error button');
@@ -627,7 +688,7 @@ test('list uses the same placeholder for initial load, retry and pagination', as
   for (const [language, all, deleted] of [
     ['en', 'All', 'Deleted'], ['zh-hans', '全部', '已删除'], ['zh-hant', '全部', '已刪除'],
   ]) {
-    await change('language', language);
+    await chooseLanguage(language);
     assert.equal(select('#site-status option[value=all]').textContent, all);
     assert.equal(select('#site-status option[value=deleted]').textContent, deleted);
   }
@@ -726,7 +787,7 @@ test('deployment toast uses localized results and keeps the details needed to re
     ['zh-hans', '对方服务未接受这次触发（502）。', /超时.*无法确认/, /连接失败/],
     ['zh-hant', '對方服務未接受這次觸發（502）。', /逾時.*無法確認/, /連線失敗/],
   ]) {
-    await change('language', language);
+    await chooseLanguage(language);
     const [first, second, third] = document.querySelectorAll('#deployment-toast li');
     assert.equal(first.textContent, 'Pages (#1) · ' + http);
     assert.match(second.textContent, timeout);
@@ -740,7 +801,7 @@ test('deployment toast uses localized results and keeps the details needed to re
     ['zh-hans', 'Webhook 全部触发成功'],
     ['zh-hant', 'Webhook 全部觸發成功'],
   ]) {
-    await change('language', language);
+    await chooseLanguage(language);
     assert.equal(select('#deployment-toast h2').textContent, title);
   }
   assert.deepEqual(state.dispatches, [[1, 2, 3], [1, 2, 3]]);
