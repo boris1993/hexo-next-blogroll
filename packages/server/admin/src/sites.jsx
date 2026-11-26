@@ -1,7 +1,7 @@
 'use strict';
 
-import React, { useEffect, useState } from 'react';
-import { Button, Input } from 'rsuite';
+import React, { useEffect, useRef, useState } from 'react';
+import { Button, Input, Placeholder, VisuallyHidden } from 'rsuite';
 import { moderate, request } from './api.js';
 
 function eligible(site, operation) {
@@ -11,6 +11,9 @@ function eligible(site, operation) {
 
 export function Sites({ t, language, onPublishedChange, children }) {
   const [filters, setFilters] = useState({ status: 'all', q: '', page: 1, limit: 10 });
+  const [searchPending, setSearchPending] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const requestVersion = useRef(0);
   const [result, setResult] = useState(null);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState([]);
@@ -21,20 +24,27 @@ export function Sites({ t, language, onPublishedChange, children }) {
   const operations = trashed ? ['restore'] : ['approve', 'delete'];
 
   useEffect(() => {
-    let active = true;
+    if (!searchPending || composing) return;
+    const timer = setTimeout(() => setSearchPending(false), 500);
+    return () => clearTimeout(timer);
+  }, [q, searchPending, composing]);
+
+  useEffect(() => {
+    if (searchPending) return;
+    const version = requestVersion.current;
     const params = new URLSearchParams({ status, page, limit });
     if (q.trim()) params.set('q', q.trim());
     request('/api/admin/v1/sites?' + params).then(data => {
-      if (!active) return;
+      if (requestVersion.current !== version) return;
       const lastPage = Math.max(1, Math.ceil(data.total / limit));
       if (page > lastPage) {
         setFilters(current => ({ ...current, page: lastPage }));
       } else {
         setResult(data);
       }
-    }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [filters]);
+    }).catch(() => { if (requestVersion.current === version) setFailed(true); });
+    return () => { requestVersion.current++; };
+  }, [filters, searchPending]);
 
   useEffect(() => {
     if (!notice || notice.error) return;
@@ -43,6 +53,7 @@ export function Sites({ t, language, onPublishedChange, children }) {
   }, [notice]);
 
   function reload(changes = {}) {
+    requestVersion.current++;
     setSelected([]);
     setFailed(false);
     setResult(null);
@@ -52,6 +63,11 @@ export function Sites({ t, language, onPublishedChange, children }) {
   function filter(changes) {
     setNotice(null);
     reload({ page: 1, ...changes });
+  }
+
+  function search(value) {
+    setSearchPending(true);
+    filter({ q: value });
   }
 
   function selectedFor(operation) {
@@ -84,7 +100,9 @@ export function Sites({ t, language, onPublishedChange, children }) {
       <div className="site-filters">
         <label htmlFor="site-query">{t.search}
           <Input id="site-query" type="search" placeholder={t.searchHint} value={q} disabled={busy}
-            onChange={value => filter({ q: value })} />
+            onChange={search}
+            onCompositionStart={event => { setComposing(true); search(event.currentTarget.value); }}
+            onCompositionEnd={event => { setComposing(false); search(event.currentTarget.value); }} />
         </label>
         <label htmlFor="site-status">{t.status}
           <select id="site-status" value={status} disabled={busy} onChange={event => filter({ status: event.target.value })}>
@@ -94,7 +112,10 @@ export function Sites({ t, language, onPublishedChange, children }) {
       </div>
       {failed ? <div id="sites-error" role="alert"><p>{t.listFailed}</p>
         <Button onClick={() => reload()}>{t.retry}</Button></div>
-        : !result ? <p role="status">{t.loading}</p> : <>
+        : !result ? <div role="status">
+          <VisuallyHidden>{t.loading}</VisuallyHidden>
+          <Placeholder.Grid aria-hidden="true" columns={trashed ? 5 : 4} />
+        </div> : <>
           <div className="bulk-toolbar">
             <span id="site-count">{t.totalSites.replace('{count}', result.total)}</span>
             <span>{t.selected.replace('{count}', selected.length)}</span>

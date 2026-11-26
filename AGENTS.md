@@ -182,7 +182,9 @@ Use “Manage links” and “Settings” in English, “友情链接管理” a
 Enable approval only for pending live rows, deletion for live rows, and restoration for trash rows. Bulk controls act on the eligible subset of the selection.
 Show a short bottom-right result toast using the operation and actual changed count. Keep persistent deployment confirmation and retry prompts separate from these results so neither replaces the other.
 In the link management page, admin can view links stored in the database. Links should be displayed in a table with pagination.
-Admin can do fuzzy search, can filter by the state (all, pending review, approved, deleted). Filtering `all` items shouldn't contain deleted items.
+Support fuzzy search and filters for all live links, pending review, approved links, and deleted links. Label the `all` and `deleted` filters “All” and “Deleted” in English, “全部” and “已删除” in Simplified Chinese, and “全部” and “已刪除” in Traditional Chinese.
+Reset to page one on a search edit and fetch with the latest filters after 500 ms without input, including when the search is cleared. Wait for input method composition to finish before starting the timer. Apply any status change during that wait to the same request.
+Show an RSuite `Placeholder.Grid` with an accessible localized loading status while waiting for search input or a list response. Keep the search and status controls available while loading, and ignore responses for superseded requests.
 In the settings page, admin can update the password, setup or remove TOTP and Passkeys, and can manage the webhooks.
 Generate and persist independent installation-level keys for Hexo builds and TOTP encryption. Reuse them across restarts and replicas. Authenticated settings can reveal, copy and reset only the build key. A reset replaces it immediately and the interface explains how to update the build environment.
 Encrypt TOTP seeds with the installation key using AES-256-GCM. Protect database backups as sensitive data because they contain both the key and ciphertext.

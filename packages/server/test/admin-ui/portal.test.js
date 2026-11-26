@@ -376,6 +376,17 @@ async function search(value) {
   await act(() => input.dispatchEvent(new window.Event('input', { bubbles: true })));
 }
 
+const siteRequests = () => calls.filter(({ path }) => path.startsWith('/api/admin/v1/sites?'));
+const tick = (t, ms) => act(async () => { t.mock.timers.tick(ms); });
+
+function assertListLoading(language = 'en') {
+  assert.ok(select('.rs-placeholder-grid'));
+  assert.equal(select('.moderation [role=status]').textContent, messages(language).loading);
+  assert.equal(select('.moderation table'), null);
+  assert.equal(select('#sites-empty'), null);
+  assert.equal(select('#sites-error'), null);
+}
+
 function list(sites, params) {
   const limit = Number(params.get('limit'));
   const start = (Number(params.get('page')) - 1) * limit;
@@ -391,6 +402,7 @@ function mockModeration(t, handle) {
 }
 
 test('moderation selection follows the visible page and clears on pagination, filters and search', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   mockModeration(t, path => {
     const params = new URL(path, 'https://owner.test').searchParams;
     const status = params.get('status');
@@ -415,11 +427,78 @@ test('moderation selection follows the visible page and clears on pagination, fi
   assert.equal(select('#select-page').checked, false);
   await click('#select-page');
   await search('  %_  ');
+  assertListLoading();
+  await tick(t, 500);
   assert.equal(new URL(calls.at(-1).path, 'https://owner.test').searchParams.get('q'), '%_');
   assert.equal(select('#sites-empty').textContent, messages('en').noSites);
   assert.equal(select('#bulk-approve').disabled, true);
   await search('');
+  await tick(t, 500);
   assert.equal(select('#select-site-2').checked, false);
+});
+
+test('search waits for the last edit and uses the latest status and first page', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  mockModeration(t, path => list(sampleSites, new URL(path, 'https://owner.test').searchParams));
+  await open('/admin');
+  await change('site-limit', '1');
+  await click('#next-page');
+  await click('#select-page');
+  const before = siteRequests().length;
+  await search(' S');
+  assertListLoading();
+  assert.equal(select('#site-query').disabled, false);
+  assert.equal(select('#site-status').disabled, false);
+  await tick(t, 400);
+  await search(' Site ');
+  await tick(t, 400);
+  await change('site-status', 'approved');
+  await tick(t, 99);
+  assertListLoading();
+  assert.equal(siteRequests().length, before);
+  await tick(t, 1);
+  assert.equal(siteRequests().length, before + 1);
+  assert.deepEqual(Object.fromEntries(new URL(siteRequests().at(-1).path, 'https://owner.test').searchParams), {
+    status: 'approved', q: 'Site', page: '1', limit: '1',
+  });
+  assert.equal(select('#select-page').checked, false);
+  assert.equal(select('.rs-placeholder-grid'), null);
+  await search('');
+  assertListLoading();
+  await tick(t, 499);
+  assert.equal(siteRequests().length, before + 1);
+  await tick(t, 1);
+  assert.equal(siteRequests().length, before + 2);
+  assert.equal(new URL(siteRequests().at(-1).path, 'https://owner.test').searchParams.has('q'), false);
+});
+
+test('search waits for input method confirmation and cancels its timer on navigation', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  mockModeration(t, path => list(sampleSites, new URL(path, 'https://owner.test').searchParams));
+  await open('/admin');
+  await search('w');
+  await tick(t, 400);
+  const compose = (type, data) => act(() => select('#site-query').dispatchEvent(
+    new window.CompositionEvent(type, { bubbles: true, data }),
+  ));
+  await compose('compositionstart', '');
+  await search('wang');
+  await tick(t, 1000);
+  assertListLoading();
+  assert.equal(siteRequests().length, 1);
+  await search('网站');
+  await compose('compositionend', '网站');
+  await tick(t, 499);
+  assert.equal(siteRequests().length, 1);
+  await tick(t, 1);
+  assert.equal(siteRequests().length, 2);
+  assert.equal(new URL(siteRequests().at(-1).path, 'https://owner.test').searchParams.get('q'), '网站');
+
+  await search('离开');
+  await click('a[href="/admin/settings"]');
+  await tick(t, 500);
+  assert.equal(select('#site-query'), null);
+  assert.equal(siteRequests().length, 2);
 });
 
 test('single and bulk moderation use the documented payloads, preserve failed selections and report actual changes', async t => {
@@ -502,19 +581,67 @@ test('failed lists offer a localized retry and removing the last row on a page r
 });
 
 test('slow search results cannot replace newer matches or their selection', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const slow = Promise.withResolvers();
+  const superseded = Promise.withResolvers();
   mockModeration(t, path => {
     const params = new URL(path, 'https://owner.test').searchParams;
     if (params.get('q') === 'Site') return slow.promise;
-    return list(params.has('q') ? [sampleSites[0]] : sampleSites, params);
+    if (params.get('q') === 'Site 1') return superseded.promise;
+    return list(params.has('q') ? sampleSites.filter(site => site.siteName === params.get('q')) : sampleSites, params);
   });
   await open('/admin');
   await search('Site');
+  await tick(t, 500);
   await search('Site 3');
+  assertListLoading();
+  await tick(t, 500);
   await click('#select-page');
   await act(async () => slow.resolve([200, { items: sampleSites, total: 3 }]));
   assert.equal(select('#select-site-3').checked, true);
   assert.equal(select('#select-site-1'), null);
+  await search('Site 1');
+  await tick(t, 500);
+  await search('Site 2');
+  await act(async () => superseded.resolve([500, { error: { code: 'INTERNAL_ERROR' } }]));
+  assertListLoading();
+  await tick(t, 500);
+  assert.ok(select('#site-2'));
+});
+
+test('list uses the same placeholder for initial load, retry and pagination', async t => {
+  const initial = Promise.withResolvers();
+  const retry = Promise.withResolvers();
+  const nextPage = Promise.withResolvers();
+  mockModeration(t, path => {
+    const params = new URL(path, 'https://owner.test').searchParams;
+    if (params.get('page') === '2') return nextPage.promise;
+    if (params.get('limit') === '1') return list(sampleSites, params);
+    return siteRequests().length === 1 ? initial.promise : retry.promise;
+  });
+  await open('/admin');
+  assertListLoading();
+  await act(async () => initial.resolve([500, { error: { code: 'INTERNAL_ERROR' } }]));
+  assert.ok(select('#sites-error'));
+  assert.equal(select('.rs-placeholder-grid'), null);
+  for (const [language, all, deleted] of [
+    ['en', 'All', 'Deleted'], ['zh-hans', '全部', '已删除'], ['zh-hant', '全部', '已刪除'],
+  ]) {
+    await change('language', language);
+    assert.equal(select('#site-status option[value=all]').textContent, all);
+    assert.equal(select('#site-status option[value=deleted]').textContent, deleted);
+  }
+  await click('#sites-error button');
+  assertListLoading('zh-hant');
+  await act(async () => retry.resolve([200, { items: [], total: 0 }]));
+  assert.ok(select('#sites-empty'));
+  assert.equal(select('.rs-placeholder-grid'), null);
+  await change('site-limit', '1');
+  await click('#next-page');
+  assertListLoading('zh-hant');
+  await act(async () => nextPage.resolve([200, { items: [sampleSites[1]], total: 3 }]));
+  assert.ok(select('#site-2'));
+  assert.equal(select('.rs-placeholder-grid'), null);
 });
 
 function mockDeployment(t, options = {}) {
