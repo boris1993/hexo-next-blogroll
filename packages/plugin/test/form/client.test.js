@@ -3,10 +3,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {Script} = require('node:vm');
 const {JSDOM} = require('jsdom');
 const renderForm = require('../../src/form/render-form');
+const {encodeAttribute} = require('../../src/helpers');
+const formatLinkgridRow = require('../../src/injection/format-linkgrid-row');
 
-const client = fs.readFileSync(require.resolve('../../src/form/client.js'), 'utf8');
+const filename = require.resolve('../../src/form/client.js');
+const client = new Script(`(${fs.readFileSync(filename, 'utf8')})(${encodeAttribute}, ${formatLinkgridRow});`, {filename});
 const sdkSelector = 'script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]';
 const config = {
   serverURL: 'https://api.example.com',
@@ -58,16 +62,48 @@ function fillForm(dom, form) {
   form.dispatchEvent(new dom.window.Event('input', {bubbles: true}));
 }
 
+function createSubmission(t, {lang = 'en', delimiter, comment, fetch} = {}) {
+  const dom = createDOM(t, renderForm({...config, lang, linkgridOptions: {delimiter, comment}}));
+  const sdk = createSDK(t);
+  dom.window.turnstile = sdk.api;
+  dom.window.fetch = t.mock.fn(fetch);
+  dom.window.alert = t.mock.fn();
+  client.runInContext(dom.getInternalVMContext());
+  const form = dom.window.document.querySelector('form');
+  fillForm(dom, form);
+  const verify = () => {
+    sdk.tokens.set('1', 'public-token');
+    sdk.options.get('1').callback('public-token');
+  };
+  verify();
+
+  const submit = () => {
+    const event = new dom.window.Event('submit', {cancelable: true});
+    form.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, true);
+  };
+  return {
+    dom, form, sdk, submit, verify,
+    input: name => form.elements.namedItem(name),
+    settle: () => new Promise(resolve => setImmediate(resolve)),
+    confirmResult(expected) {
+      assert.deepEqual([...dom.window.alert.mock.calls.at(-1).arguments], [expected]);
+      assert.deepEqual([...sdk.api.reset.mock.calls.at(-1).arguments], ['1']);
+      assert.equal(form.querySelector('button').disabled, true);
+    },
+  };
+}
+
 test('does not request the SDK on pages without a form', t => {
   const dom = createDOM(t, '<p>Article</p>');
-  dom.window.eval(client);
+  client.runInContext(dom.getInternalVMContext());
   navigate(dom, '<p>Another article</p>');
   assert.equal(dom.window.document.querySelectorAll(sdkSelector).length, 0);
 });
 
 test('requests one explicit SDK script when a form first appears', t => {
   const dom = createDOM(t, markup());
-  dom.window.eval(client);
+  client.runInContext(dom.getInternalVMContext());
   const script = dom.window.document.querySelector(sdkSelector);
   assert.ok(script);
   assert.equal(script.parentNode, dom.window.document.head);
@@ -78,14 +114,14 @@ test('requests one explicit SDK script when a form first appears', t => {
 
   dom.window.document.dispatchEvent(new dom.window.Event('pjax:success'));
   dom.window.document.dispatchEvent(new dom.window.Event('pjax:success'));
-  dom.window.eval(client);
+  client.runInContext(dom.getInternalVMContext());
   assert.equal(dom.window.document.querySelectorAll(sdkSelector).length, 1);
   assert.equal(dom.window.document.querySelector('button').disabled, true);
 });
 
 test('loads on PJAX entry and reuses the request after navigating away during loading', t => {
   const dom = createDOM(t);
-  dom.window.eval(client);
+  client.runInContext(dom.getInternalVMContext());
   navigate(dom, markup());
   const script = dom.window.document.querySelector(sdkSelector);
 
@@ -109,7 +145,7 @@ test('reuses an already available SDK and removes widgets on PJAX navigation', t
   const dom = createDOM(t, markup());
   const sdk = createSDK(t);
   dom.window.turnstile = sdk.api;
-  dom.window.eval(client);
+  client.runInContext(dom.getInternalVMContext());
   const originalForm = dom.window.document.querySelector('form');
 
   assert.equal(sdk.api.ready.mock.callCount(), 1);
@@ -132,7 +168,7 @@ test('waits for an existing SDK to become ready without injecting another script
   let ready;
   sdk.api.ready = t.mock.fn(callback => {ready = callback;});
   dom.window.turnstile = sdk.api;
-  dom.window.eval(client);
+  client.runInContext(dom.getInternalVMContext());
   dom.window.document.dispatchEvent(new dom.window.Event('pjax:success'));
 
   assert.equal(sdk.api.render.mock.callCount(), 0);
@@ -143,7 +179,7 @@ test('waits for an existing SDK to become ready without injecting another script
 
 test('keeps SDK load failures localized across PJAX without repeated requests', t => {
   const dom = createDOM(t, markup());
-  dom.window.eval(client);
+  client.runInContext(dom.getInternalVMContext());
   const script = dom.window.document.querySelector(sdkSelector);
   script.dispatchEvent(new dom.window.Event('error'));
   assert.equal(
@@ -170,7 +206,7 @@ test('keeps SDK load failures localized across PJAX without repeated requests', 
 
 test('keeps validation and captcha state correct after lazy SDK initialization', t => {
   const dom = createDOM(t, markup());
-  dom.window.eval(client);
+  client.runInContext(dom.getInternalVMContext());
   const sdk = createSDK(t);
   dom.window.turnstile = sdk.api;
   dom.window.onBlogrollTurnstileLoad();
@@ -204,4 +240,126 @@ test('keeps validation and captcha state correct after lazy SDK initialization',
   dom.window.blogrollCaptcha.reset(form);
   form.dispatchEvent(new dom.window.Event('input'));
   assert.equal(button.disabled, true);
+});
+
+test('submits the exact public JSON payload once and clears fields only after 201', async t => {
+  const response = Promise.withResolvers();
+  const {dom, form, input, submit, settle, confirmResult} = createSubmission(t, {
+    fetch: () => response.promise,
+  });
+  const siteName = '🌍'.repeat(20);
+  input('siteName').value = ` ${siteName} `;
+  input('siteUrl').value = 'HTTPS://EXAMPLE.COM/Blog';
+  submit();
+  assert.equal(form.querySelector('button').disabled, true);
+  assert.equal(input('siteUrl').value, 'HTTPS://EXAMPLE.COM/Blog');
+  submit();
+  assert.equal(dom.window.fetch.mock.callCount(), 1);
+  const [url, options] = dom.window.fetch.mock.calls[0].arguments;
+  assert.equal(url.href, 'https://api.example.com/api/v1/submit');
+  assert.deepEqual({...options, headers: {...options.headers}}, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      siteName,
+      siteDescription: 'Description',
+      siteUrl: 'HTTPS://EXAMPLE.COM/Blog',
+      faviconUrl: 'https://example.com/icon.ico',
+      turnstileToken: 'public-token',
+    }),
+    credentials: 'omit',
+    redirect: 'error',
+  });
+
+  response.resolve(Response.json({status: 'pending'}, {status: 201}));
+  await settle();
+  confirmResult(require('../../src/i18n/en.json').submission.success);
+  for (const element of form.querySelectorAll('input')) assert.equal(element.value, '');
+});
+
+for (const [label, lang, fetch, message] of [
+  ['duplicate', 'zh-hant', () => Response.json({error: {code: 'SITE_URL_EXISTS'}}, {status: 409}), 'duplicate'],
+  ['network failure', 'zh-hans', () => Promise.reject(new TypeError('Failed to fetch')), 'networkError'],
+  ['unavailable verification', 'en', () => Response.json({error: {code: 'TURNSTILE_UNAVAILABLE'}}, {status: 503}), 'turnstileUnavailable'],
+  ['unexpected HTTP success', 'en', () => Response.json({}, {status: 200}), 'failed'],
+  ['non-JSON error response', 'en', () => new Response('<html>unavailable</html>', {status: 502}), 'failed'],
+]) {
+  test('keeps fields and resets Turnstile after ' + label, async t => {
+    const {dom, form, input, submit, verify, settle, confirmResult} = createSubmission(t, {lang, fetch});
+    submit();
+    await settle();
+
+    confirmResult(require('../../src/i18n/' + lang + '.json').submission[message]);
+    assert.equal(dom.window.fetch.mock.callCount(), 1);
+    assert.equal(input('siteName').value, 'Example');
+    assert.equal(input('siteDescription').value, 'Description');
+    assert.equal(input('siteUrl').value, 'https://example.com/');
+    assert.equal(input('faviconUrl').value, 'https://example.com/icon.ico');
+    verify();
+    assert.equal(form.querySelector('button').disabled, false);
+  });
+}
+
+for (const rawDelimiter of ['::', undefined]) {
+  test('rejects the ' + (rawDelimiter ? 'configured delimiter' : 'fallback pipe') + ' in each site field', async t => {
+    const {dom, form, input, submit, verify, settle, confirmResult, sdk} = createSubmission(t, {delimiter: rawDelimiter});
+    if (!rawDelimiter) delete form.dataset.blogrollDelimiter;
+    const delimiter = rawDelimiter ?? '|';
+    for (const name of ['siteName', 'siteDescription', 'siteUrl', 'faviconUrl']) {
+      fillForm(dom, form);
+      verify();
+      input(name).value += delimiter;
+      submit();
+      await settle();
+      confirmResult(require('../../src/i18n/en.json').submission.delimiter.replace('%s', delimiter));
+      assert.ok(input(name).value.endsWith(delimiter));
+    }
+    assert.equal(dom.window.fetch.mock.callCount(), 0);
+    assert.equal(sdk.api.reset.mock.callCount(), 4);
+  });
+}
+
+for (const [name, value, delimiter, comment] of [
+  ['siteUrl', 'https://example.com/中文', '%', '#'],
+  ['siteName', "Alice's Blog", ';', '#'],
+  ['siteName', '#Alice', ';', '#'],
+  ['siteName', '&Alice', '|', '&'],
+]) {
+  test('rejects a site that NexT could not render: ' + value, async t => {
+    const {dom, input, submit, settle, confirmResult} = createSubmission(t, {delimiter, comment});
+    input(name).value = value;
+    submit();
+    await settle();
+    confirmResult(require('../../src/i18n/en.json').submission.linkgridFormat);
+    assert.equal(dom.window.fetch.mock.callCount(), 0);
+    assert.equal(input(name).value, value);
+  });
+}
+
+for (const [name, value, message] of [
+  ['siteName', '', 'invalidText'],
+  ['siteDescription', 'a'.repeat(21), 'invalidText'],
+  ['siteName', 'One\u2028Two', 'invalidText'],
+  ['siteUrl', 'http://example.com/', 'invalidUrl'],
+  ['siteUrl', 'https://[bad/', 'invalidUrl'],
+  ['faviconUrl', 'https://user:password@example.com/icon.ico', 'invalidUrl'],
+  ['faviconUrl', 'https://example.com/\u2029icon.ico', 'invalidUrl'],
+]) {
+  test('blocks invalid ' + name + ' ' + JSON.stringify(value) + ' before sending', async t => {
+    const {dom, input, submit, settle, confirmResult} = createSubmission(t);
+    input(name).value = value;
+    submit();
+    await settle();
+    confirmResult(require('../../src/i18n/en.json').submission[message]);
+    assert.equal(dom.window.fetch.mock.callCount(), 0);
+  });
+}
+
+test('resets an expired token without sending it', async t => {
+  const {dom, sdk, submit, settle, confirmResult} = createSubmission(t);
+  sdk.expired.add('1');
+  submit();
+  await settle();
+  confirmResult(require('../../src/i18n/en.json').submission.invalidTurnstile);
+  assert.equal(dom.window.fetch.mock.callCount(), 0);
 });

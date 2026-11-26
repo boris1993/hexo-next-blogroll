@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const {text: consume} = require('node:stream/consumers');
 const Hexo = require('hexo');
 const {JSDOM} = require('jsdom');
 
@@ -35,6 +36,15 @@ function createLink(siteName) {
     siteDescription: 'Generated description',
     faviconUrl: 'https://generated.example/favicon.ico',
   };
+}
+
+function setBuildSecret(t, secret) {
+  const previous = process.env.BLOGROLL_BUILD_SECRET;
+  process.env.BLOGROLL_BUILD_SECRET = secret;
+  t.after(() => {
+    if (previous === undefined) delete process.env.BLOGROLL_BUILD_SECRET;
+    else process.env.BLOGROLL_BUILD_SECRET = previous;
+  });
 }
 
 async function createSite(t, blogroll, sourceMarkdown = markdown) {
@@ -121,11 +131,8 @@ async function createSite(t, blogroll, sourceMarkdown = markdown) {
 test('refreshes cached links across builds without duplicate filters or entries', async t => {
   let links = [];
 
-  const sourceMock = t.mock.method(
-    LinkSource.prototype,
-    'getBlogrollLinks',
-    async () => links,
-  );
+  t.mock.method(globalThis, 'fetch', async () => Response.json(links));
+  setBuildSecret(t, '');
 
   const {hexo, sourceFile} = await createSite(t, {
     enable: true,
@@ -140,12 +147,26 @@ test('refreshes cached links across builds without duplicate filters or entries'
 
   const versions = ['Generated A', 'Generated B', 'Generated C'];
 
-  for (const name of versions) {
+  for (const [index, name] of versions.entries()) {
     links = [createLink(name)];
+    const secret = `test-build-secret-${index}`;
+    process.env.BLOGROLL_BUILD_SECRET = secret;
 
     // Re-generate with the same Hexo instance,
     // without editing any source files and executing hexo clean
     await hexo.load();
+    const {calls} = globalThis.fetch.mock;
+    assert.equal(calls.length, index + 1);
+    const [endpoint, options] = calls.at(-1).arguments;
+    assert.equal(endpoint.href, 'http://localhost:4000/api/v1/sites');
+    assert.deepEqual(options, {
+      headers: {Authorization: `Bearer ${secret}`},
+      redirect: 'error',
+    });
+    const html = await consume(hexo.route.get('friends/index.html'));
+    assert.ok(html.includes('Manual Blog'));
+    assert.ok(html.includes(name));
+    assert.ok(!html.includes(secret));
 
     const page = hexo.model('Page').findOne({
       source: 'friends/index.md',
@@ -190,8 +211,6 @@ test('refreshes cached links across builds without duplicate filters or entries'
     );
   }
 
-  assert.equal(sourceMock.mock.callCount(), 3);
-
   assert.equal(
     await fs.readFile(sourceFile, 'utf8'),
     markdown,
@@ -199,13 +218,8 @@ test('refreshes cached links across builds without duplicate filters or entries'
 });
 
 test('does not fetch links or register a render filter when disabled', async t => {
-  const sourceMock = t.mock.method(
-    LinkSource.prototype,
-    'getBlogrollLinks',
-    async () => {
-      throw new Error('The data source must not be called when disabled');
-    },
-  );
+  setBuildSecret(t, '');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]));
 
   const {hexo} = await createSite(t, {enable: false});
 
@@ -214,7 +228,7 @@ test('does not fetch links or register a render filter when disabled', async t =
 
   await hexo.load();
 
-  assert.equal(sourceMock.mock.callCount(), 0);
+  assert.equal(fetch.mock.callCount(), 0);
 
   assert.deepEqual(
     stages.map(stage => hexo.extend.filter.list(stage).length),
@@ -291,7 +305,6 @@ test('refreshes form-only pages and applies language and disable changes after r
 });
 
 test('does not statically inject the Turnstile SDK into ordinary page HTML', async t => {
-  const {text: consume} = require('node:stream/consumers');
   const {hexo} = await createSite(t, enabledConfig, '---\ntitle: Friends\n---\nManual page.');
   await hexo.load();
   const html = await consume(hexo.route.get('friends/index.html'));
@@ -520,9 +533,8 @@ for (const [name, body, expected] of [
   ['a page without a grid', 'An ordinary Markdown page.', []],
 ]) {
   test('does not fetch or append entries for ' + name, async t => {
-    const sourceMock = t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => {
-      throw new Error('Pages without markers must not fetch links');
-    });
+    setBuildSecret(t, '');
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]));
     const sourceMarkdown = '---\ntitle: Friends\n---\n' + body;
     const {hexo, sourceFile} = await createSite(t, enabledConfig, sourceMarkdown);
 
@@ -530,7 +542,7 @@ for (const [name, body, expected] of [
 
     const page = hexo.model('Page').findOne({source: 'friends/index.md'});
     assert.deepEqual(renderedGridNames(t, page.content), expected);
-    assert.equal(sourceMock.mock.callCount(), 0);
+    assert.equal(fetch.mock.callCount(), 0);
     assert.equal(page._blogrollGenerated, false);
     assert.equal(await fs.readFile(sourceFile, 'utf8'), sourceMarkdown);
   });
@@ -602,7 +614,8 @@ test('renders generated backticks inside a whitespace-controlled grid', async t 
 });
 
 test('keeps handwritten entries when the data source returns no records', async t => {
-  const sourceMock = t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => []);
+  setBuildSecret(t, 'test-build-secret');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]));
   const {hexo} = await createSite(t, enabledConfig);
 
   await hexo.load();
@@ -611,18 +624,37 @@ test('keeps handwritten entries when the data source returns no records', async 
   assert.deepEqual(renderedGridNames(t, page.content), [['Manual Blog']]);
   assert.ok(!page.content.includes(generationMarker));
   assert.equal(page._blogrollGenerated, true);
-  assert.equal(sourceMock.mock.callCount(), 1);
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
-test('fails generation when the data source rejects', async t => {
-  t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => {
-    throw new Error('Remote data unavailable');
+for (const [label, respond, message] of [
+  ['a failed request', () => Promise.reject(new Error('Network unavailable')), /Could not request the approved blogroll links/],
+  ['an unsuccessful HTTP response', () => new Response(null, {status: 401}), /HTTP 401/],
+  ['invalid JSON', () => new Response('<html>upstream error</html>'), /invalid JSON/],
+  ['a non-array JSON root', () => Response.json({sites: []}), /must be an array/],
+]) {
+  test('fails generation for ' + label, async t => {
+    setBuildSecret(t, 'test-build-secret');
+    const fetch = t.mock.method(globalThis, 'fetch', respond);
+    const {hexo, sourceFile} = await createSite(t, enabledConfig);
+
+    await assert.rejects(hexo.load(), message);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.equal(await fs.readFile(sourceFile, 'utf8'), markdown);
   });
-  const {hexo, sourceFile} = await createSite(t, enabledConfig);
+}
 
-  await assert.rejects(hexo.load(), /Remote data unavailable/);
+test('requires a build secret only when the configured page generates links', async t => {
+  setBuildSecret(t, '');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]));
+  const {hexo, sourceFile} = await createSite(t, enabledConfig, '---\ntitle: Friends\n---\n{% blogroll_submit_form %}');
 
-  assert.equal(await fs.readFile(sourceFile, 'utf8'), markdown);
+  await hexo.load();
+  const html = await consume(hexo.route.get('friends/index.html'));
+  assert.match(html, /data-blogroll-delimiter="\|"/);
+  await fs.writeFile(sourceFile, markdown);
+  await assert.rejects(hexo.load(), /BLOGROLL_BUILD_SECRET is required/);
+  assert.equal(fetch.mock.callCount(), 0);
 });
 
 test('escapes generated text and skips invalid records before NexT renders it', async t => {
@@ -879,17 +911,51 @@ for (const name of ['linkgrid', 'lg']) {
 }
 
 test('produces identical generated HTML for both aliases with the same options', async t => {
-  t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => [createLink('#Generated')]);
+  const secret = 'build-secret-only-for-hexo';
+  setBuildSecret(t, secret);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([createLink('#Generated')]));
   const contents = [];
   for (const name of ['linkgrid', 'lg']) {
     const {hexo} = await createSite(t, enabledConfig, parameterMarkdown(
-      parameterGrid(name, ' /img.gif "," "#"', [generationMarker]),
+      parameterGrid(name, ' /img.gif "," "#"', [generationMarker]) + '\n\n{% blogroll_submit_form %}',
     ));
     await hexo.load();
     contents.push(hexo.model('Page').findOne({source: 'friends/index.md'}).content);
+    const html = await consume(hexo.route.get('friends/index.html'));
+    const dom = new JSDOM(html);
+    t.after(() => dom.window.close());
+    const form = dom.window.document.querySelector('[data-blogroll-form]');
+    assert.equal(form.dataset.blogrollDelimiter, ',');
+    assert.equal(form.dataset.blogrollComment, '#');
+    assert.equal(form.dataset.serverUrl, enabledConfig.serverURL);
+    assert.ok(!html.includes(secret));
   }
   assert.equal(contents[0], contents[1]);
+  assert.equal(fetch.mock.callCount(), 2);
 });
+
+for (const [label, gridNames, delimiter, comment] of [
+  ['one linkgrid', ['linkgrid'], '::', '#'],
+  ['one lg', ['lg'], '::', '#'],
+  ['multiple unmarked grids', ['linkgrid', 'lg'], '|', '%'],
+]) {
+  test('uses the expected form delimiter with ' + label + ' and makes no API request', async t => {
+    setBuildSecret(t, '');
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]));
+    const grids = gridNames.map(name => parameterGrid(name, ' /img.gif "::" "#"', [manualItem.replaceAll(' | ', ' :: ')]));
+    const source = parameterMarkdown(['{% blogroll_submit_form %}', ...grids].join('\n\n'));
+    const {hexo} = await createSite(t, enabledConfig, source);
+    await hexo.load();
+
+    const html = await consume(hexo.route.get('friends/index.html'));
+    const dom = new JSDOM(html);
+    t.after(() => dom.window.close());
+    const form = dom.window.document.querySelector('[data-blogroll-form]');
+    assert.equal(form.dataset.blogrollDelimiter, delimiter);
+    assert.equal(form.dataset.blogrollComment, comment);
+    assert.equal(fetch.mock.callCount(), 0);
+  });
+}
 
 test('inherits the marked alias options while preserving differently configured sibling grids', async t => {
   const before = {...createLink('Before'), siteUrl: 'https://before.example/'};

@@ -13,6 +13,20 @@
     "loadFailed": "驗證碼載入失敗，請檢查網路連線後重新整理頁面。",
     "initFailed": "驗證碼初始化失敗，請重新整理頁面。"
   },
+  "submission": {
+    "success": "友鏈申請已送出，等待審核。",
+    "failed": "送出友鏈申請失敗，請重試。",
+    "networkError": "無法連線至提交服務，請檢查網路後重試。",
+    "invalidText": "請填寫網站名稱和簡介，每項最多 20 個字元，且不可換行。",
+    "invalidUrl": "請為網站和 Favicon 填寫不含使用者名稱、密碼或換行的 HTTPS 網址。",
+    "delimiter": "所有欄位皆不可包含友鏈分隔符號 %s。",
+    "linkgridFormat": "這些資訊無法顯示在此友鏈清單中，請修改文字或更換網址後重試。",
+    "invalidField": "請檢查網站資訊後重試。",
+    "invalidTurnstile": "驗證失敗，請重新驗證後重試。",
+    "turnstileUnavailable": "驗證服務暫時無法使用，請稍後重試。",
+    "duplicate": "此網站網址已送出過申請。",
+    "rateLimited": "嘗試次數過多，請稍後重試。"
+  },
   "logs": {
     "turnstileError": "[blogroll] Turnstile 錯誤：%s",
     "turnstileInitFailed": "Turnstile 初始化失敗。"

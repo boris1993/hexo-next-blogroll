@@ -54,16 +54,18 @@ The scoped suite passed on MySQL and PostgreSQL with Siteverify responses contro
 
 The two client tasks can start with stubbed responses. The live integration check depends on milestone 2.
 
-- [ ] `hexo_plugin` Wire the [form client](packages/plugin/src/form/client.js) to the submission route.
+- [x] `hexo_plugin` Wire the [form client](packages/plugin/src/form/client.js) to the submission route.
   Use jsdom to test the active delimiter and its default pipe fallback.
   Exercise success, duplicate submission and network failure. Update all three form translations together.
   Check the localized alert, field clearing only on success and Turnstile reset after each attempt.
-- [ ] `hexo_plugin` Connect the link source to the approved-list route using the secret supplied at build time.
+- [x] `hexo_plugin` Connect the link source to the approved-list route using the secret supplied at build time.
   Generate twice with different responses and unchanged source, and verify one fetch per eligible build and none for ineligible builds.
   Cover both tag aliases, an empty list, failed requests, unsuccessful HTTP responses, invalid JSON and a non-array root.
-- [ ] `hexo_plugin` Exercise both clients against the milestone 2 service with a submitted site and a seeded approved site.
+- [x] `hexo_plugin` Exercise both clients against the milestone 2 service with a submitted site and a seeded approved site.
   Verify the published HTML preserves manual links, the source Markdown is unchanged and the build secret is absent from browser assets.
-- [ ] `reviewer` Check the real request and response shapes, credential handling and incremental-build evidence against the two public endpoints.
+- [x] `reviewer` Check the real request and response shapes, credential handling and incremental-build evidence against the two public endpoints.
+
+The plugin suite passed 351 tests with 97.32% branch coverage. Chromium and the NexT CLI passed a separate cross-origin submission and rebuild against the service with PostgreSQL. The external Turnstile response was controlled for the test.
 
 ## 4. Give the owner access to the admin panel
 

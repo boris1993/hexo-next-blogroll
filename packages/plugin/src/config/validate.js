@@ -47,7 +47,17 @@ function normalizeServerURL(value) {
     throw new TypeError('serverURL cannot contain username or password');
   }
 
-  return url.toString().replace(/\/$/, '');
+  if (url.href !== `${url.origin}/`) {
+    throw new TypeError('serverURL cannot contain a path, query or fragment');
+  }
+
+  const host = url.hostname;
+  const isLoopback = host === 'localhost' || host === '[::1]' || /^127(?:\.\d+){3}$/.test(host);
+  if (url.protocol === 'http:' && !isLoopback) {
+    throw new TypeError('serverURL must use HTTPS unless it points to a local development server');
+  }
+
+  return url.origin;
 }
 
 function validateConfig(config) {

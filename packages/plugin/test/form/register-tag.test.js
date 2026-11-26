@@ -12,6 +12,7 @@ const DUPLICATE_ERROR =
 
 const ENABLED_CONFIG = {
   enable: true,
+  blogrollPage: 'friends',
   serverURL: 'https://api.example.com',
   turnstileSiteKey: '1x00000000000000000000AA',
   lang: 'zh-hans'
@@ -59,17 +60,16 @@ test('allows repeated rendering with the same page object', async () => {
   }
 });
 
-test('renders forms independently on different pages', async () => {
+test('omits form tags outside the configured page', async () => {
   const hexo = createHexo();
 
   const results = await Promise.all([
     hexo.extend.tag.render(FORM_TAG, {source: 'friends/index.md'}),
-    hexo.extend.tag.render(FORM_TAG, {source: 'about/index.md'}),
+    hexo.extend.tag.render(FORM_TAG + '\n' + FORM_TAG, {source: 'about/index.md'}),
   ]);
 
-  for (const html of results) {
-    assertSingleForm(html);
-  }
+  assertSingleForm(results[0]);
+  assert.equal(results[1].trim(), '');
 });
 
 test('rejects a tag executed more than once inside a loop', async () => {

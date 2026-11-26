@@ -2,6 +2,7 @@
 
 const {encodeAttribute} = require('../helpers');
 
+const formatLinkgridRow = require('./format-linkgrid-row');
 const {resolveLinkgridOptions} = require('./linkgrid-options');
 
 const LINE_BREAK = /[\r\n]/;
@@ -44,28 +45,13 @@ function readHttpsUrl(value, fieldName) {
   return url.toString();
 }
 
-function renderLinkgridItem(link, {delimiter, comment}) {
-  const fields = [
+function renderLinkgridItem(link, options) {
+  return formatLinkgridRow([
     readText(link.siteName, 'siteName'),
     readHttpsUrl(link.siteUrl, 'siteUrl'),
     readText(link.siteDescription, 'siteDescription'),
     readHttpsUrl(link.faviconUrl, 'faviconUrl'),
-  ].map(encodeAttribute);
-
-  // Match NexT's single-code-unit comparison after field escaping.
-  if (fields[0][0] === comment) {
-    fields[0] = '&#' + fields[0].charCodeAt(0) + ';' + fields[0].slice(1);
-  }
-  if (fields[0][0] === comment) {
-    throw new TypeError('siteName cannot be protected from the selected linkgrid comment marker');
-  }
-
-  const item = fields.join(' ' + delimiter + ' ');
-  const recovered = item.split(delimiter).map(value => value.trim());
-  if (recovered.length !== fields.length || recovered.some((value, index) => value !== fields[index])) {
-    throw new TypeError('Linkgrid fields conflict with delimiter ' + JSON.stringify(delimiter));
-  }
-  return item;
+  ], options, encodeAttribute);
 }
 
 function renderLinkgridItems(hexo, links, options = {}) {

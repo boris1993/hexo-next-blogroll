@@ -1,4 +1,4 @@
-(() => {
+function initBlogrollClient(encodeAttribute, formatLinkgridRow) {
   'use strict';
 
   if (window.blogrollCaptcha) {
@@ -6,11 +6,60 @@
   }
 
   const widgets = new Map();
+  const LINE_BREAK = /[\r\n\u2028\u2029]/;
   let sdkLoadFailed = false;
   let sdkLoading = false;
 
   function getMessages(form) {
     return JSON.parse(form.dataset.blogrollI18n);
+  }
+
+  function normalizeHttpsUrl(value) {
+    if (!/^https:\/\//i.test(value)) return;
+
+    try {
+      const url = new URL(value);
+      if (url.hostname && !url.username && !url.password) return url.href;
+    } catch {
+      // The URL is invalid.
+    }
+  }
+
+  function validateFields(inputs, options, messages) {
+    const {delimiter} = options;
+    const normalized = {};
+    for (const input of inputs) {
+      const raw = input.value;
+      const value = raw.trim();
+      if (raw.includes(delimiter)) return messages.delimiter.replace('%s', () => delimiter);
+
+      if (input.type === 'url') {
+        const url = normalizeHttpsUrl(value);
+        if (LINE_BREAK.test(raw) || !url) return messages.invalidUrl;
+        normalized[input.name] = url;
+      } else {
+        if (!value || LINE_BREAK.test(raw) || [...value].length > 20) return messages.invalidText;
+        normalized[input.name] = value;
+      }
+    }
+
+    const {siteName, siteUrl, siteDescription, faviconUrl} = normalized;
+    try {
+      formatLinkgridRow([siteName, siteUrl, siteDescription, faviconUrl], options, encodeAttribute);
+    } catch {
+      return messages.linkgridFormat;
+    }
+  }
+
+  async function getErrorMessage(response, messages) {
+    try {
+      const body = await response.json();
+      const code = body?.error?.code;
+      if (Object.hasOwn(messages.errors, code)) return messages.errors[code];
+    } catch {
+      // The upstream service may send a non-JSON error page.
+    }
+    return messages.failed;
   }
 
   function showLoadFailure() {
@@ -47,7 +96,7 @@
     }
 
     // Remove widgets belonging to pages replaced by PJAX.
-    for (const [form, id] of widgets) {
+    for (const [form, {id}] of widgets) {
       if (!form.isConnected) {
         window.turnstile.remove(id);
         widgets.delete(form);
@@ -72,10 +121,11 @@
       ].map(name => form.elements.namedItem(name));
 
       let captchaPassed = false;
+      let submitting = false;
 
       const updateButton = () => {
         const allValid = inputs.every(input => input.value.trim() !== '' && input.validity.valid);
-        submitButton.disabled = !allValid || !captchaPassed || !window.blogrollCaptcha.getToken(form);
+        submitButton.disabled = submitting || !allValid || !captchaPassed || !window.blogrollCaptcha.getToken(form);
       };
 
       const invalidateCaptcha = () => {
@@ -128,13 +178,53 @@
             return true;
           },
         });
-        widgets.set(form, id);
+        widgets.set(form, {id, invalidateCaptcha});
 
         form.addEventListener('input', updateButton);
         form.addEventListener('change', updateButton);
-        form.addEventListener('submit', event => {
-          // TODO handle the form submit
+        form.addEventListener('submit', async event => {
           event.preventDefault();
+          if (submitting) return;
+
+          submitting = true;
+          updateButton();
+          const submissionMessages = messages.submission;
+          const options = {
+            delimiter: form.dataset.blogrollDelimiter || '|',
+            comment: form.dataset.blogrollComment ?? '%',
+          };
+          let result;
+          try {
+            result = validateFields(inputs, options, submissionMessages);
+            if (!result) {
+              const turnstileToken = captchaPassed && window.blogrollCaptcha.getToken(form);
+              if (!turnstileToken) {
+                result = submissionMessages.errors.INVALID_TURNSTILE;
+              } else {
+                const fields = Object.fromEntries(inputs.map(input => [input.name, input.value.trim()]));
+                const response = await window.fetch(new URL('/api/v1/submit', form.dataset.serverUrl), {
+                  method: 'POST',
+                  headers: {'Content-Type': 'application/json'},
+                  body: JSON.stringify({...fields, turnstileToken}),
+                  credentials: 'omit',
+                  redirect: 'error',
+                });
+                if (response.status === 201) {
+                  form.reset();
+                  result = submissionMessages.success;
+                } else {
+                  result = await getErrorMessage(response, submissionMessages);
+                }
+              }
+            }
+          } catch {
+            result = submissionMessages.networkError;
+          } finally {
+            submitting = false;
+            window.blogrollCaptcha.reset(form);
+          }
+
+          if (form.isConnected) window.alert(result);
         });
 
         updateButton();
@@ -149,7 +239,7 @@
 
   window.blogrollCaptcha = {
     getToken(form) {
-      const id = widgets.get(form);
+      const id = widgets.get(form)?.id;
       if (id == null || !form.isConnected || window.turnstile.isExpired(id)) {
         return '';
       }
@@ -157,14 +247,14 @@
       return window.turnstile.getResponse(id);
     },
     reset(form) {
-      const id = widgets.get(form);
-      if (id == null || !form.isConnected) {
+      const widget = widgets.get(form);
+      if (!widget || !form.isConnected) {
         return;
       }
 
       form.querySelector('[data-blogroll-turnstile-status]').hidden = true;
-      form.querySelector('[data-blogroll-submit]').disabled = true;
-      window.turnstile.reset(id);
+      widget.invalidateCaptcha();
+      window.turnstile.reset(widget.id);
     },
     failLoad() {
       sdkLoading = false;
@@ -186,4 +276,4 @@
   } else {
     init();
   }
-})();
+}

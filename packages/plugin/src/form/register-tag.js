@@ -9,9 +9,12 @@ function registerTag(hexo, config) {
   hexo.extend.tag.unregister(TAG_NAME);
 
   const renderedContexts = new WeakSet();
+  const expectedSource = `${config.blogrollPage}/index.md`;
 
   const handler = config.enable ?
     function renderSubmitForm() {
+      if (String(this.source ?? '').replaceAll('\\', '/') !== expectedSource) return '';
+
       if (renderedContexts.has(this)) {
         throw new Error(`Only one {% ${TAG_NAME} %} is allowed per page ${this.source ?? '(unknown source)'}`);
       }
@@ -22,6 +25,7 @@ function registerTag(hexo, config) {
         serverURL: config.serverURL,
         lang: config.lang,
         turnstileSiteKey: config.turnstileSiteKey,
+        linkgridOptions: this._blogrollGridOptions,
       });
     } :
     () => '';

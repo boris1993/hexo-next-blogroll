@@ -13,6 +13,7 @@ function registerFilter(hexo, config, linkSource) {
     const source = String(data.source ?? '').replaceAll('\\', '/');
     if (source !== expectedSource) return data;
 
+    data._blogrollGridOptions = undefined;
     // Normalize authored delimiters before inserting data that may contain Markdown characters.
     let content = normalizeLinkgridWhitespace(data.content);
     const {grids, markers} = scanLinkgrids(content);
@@ -40,6 +41,7 @@ function registerFilter(hexo, config, linkSource) {
       }
 
       const links = await linkSource.getBlogrollLinks();
+      data._blogrollGridOptions = options;
       const newline = data.content.includes('\r\n') ? '\r\n' : '\n';
       const items = renderLinkgridItems(hexo, links, options).replaceAll('\n', newline);
       const {start, end} = marker;
@@ -56,6 +58,16 @@ function registerFilter(hexo, config, linkSource) {
           await parseGridArguments(hexo, grid.opening.text);
         } catch (error) {
           throw new Error('Invalid grid on ' + source + ': ' + error.message, {cause: error});
+        }
+      }
+
+      const [grid] = grids;
+      if (grids.length === 1 && grid.closing && !grid.error && content.includes('blogroll_submit_form')) {
+        try {
+          const [, delimiter, comment] = await parseGridArguments(hexo, grid.opening.text);
+          data._blogrollGridOptions = resolveLinkgridOptions({delimiter, comment});
+        } catch {
+          // A form without a recognizable target grid uses NexT's defaults.
         }
       }
       data.content = content;

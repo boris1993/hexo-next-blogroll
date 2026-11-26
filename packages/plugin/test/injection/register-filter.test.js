@@ -101,6 +101,16 @@ test('uses the marked grid parameters in a page containing both aliases', async 
   assert.ok(data.content.includes('&#35;Generated :: https://generated.example/ :: Generated description :: https://generated.example/icon.ico'));
 });
 
+test('uses defaults for a form with an invalid or unclosed unmarked grid', async t => {
+  const {render, fetch} = setup(t);
+  for (const grid of ['{% lg /img.gif " " "#" %}\n{% endlg %}', '{% lg /img.gif , # %}']) {
+    const data = {source: 'friends/index.md', content: '{% blogroll_submit_form %}\n' + grid};
+    await render(data);
+    assert.equal(data._blogrollGridOptions, undefined);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
 test('uses the nearest grid context and restores the surrounding context after it closes', async t => {
   const {render} = setup(t);
   const data = {source: 'friends/index.md', content:

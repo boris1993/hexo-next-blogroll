@@ -17,6 +17,12 @@ test('accepts a complete enabled configuration', () => {
   assert.deepEqual(validateConfig(VALID_CONFIG), VALID_CONFIG);
 });
 
+for (const origin of ['https://www.example.com:8443', 'http://localhost:4000', 'http://127.0.0.1:4000', 'http://[::1]:4000']) {
+  test('normalizes the server origin ' + origin, () => {
+    assert.equal(validateConfig({...VALID_CONFIG, serverURL: origin + '/'}).serverURL, origin);
+  });
+}
+
 for (const [field, message] of [
   ['serverURL', 'serverURL must be provided when blogroll plugin is enabled'],
   ['blogrollPage', 'blogrollPage must be a string'],
@@ -39,6 +45,11 @@ const dotError =
 for (const [field, value, message] of [
   ['serverURL', 'ftp://www.example.com', protocolError],
   ['serverURL', 'javascript:alert(1)', protocolError],
+  ['serverURL', 'https://user:password@www.example.com', 'serverURL cannot contain username or password'],
+  ['serverURL', 'http://127.example.com', 'serverURL must use HTTPS unless it points to a local development server'],
+  ['serverURL', 'https://www.example.com/api', 'serverURL cannot contain a path, query or fragment'],
+  ['serverURL', 'https://www.example.com/?', 'serverURL cannot contain a path, query or fragment'],
+  ['serverURL', 'https://www.example.com/#', 'serverURL cannot contain a path, query or fragment'],
   ['blogrollPage', '/friends', folderError],
   ['blogrollPage', '/source/friends', folderError],
   ['blogrollPage', '../friends', folderError],

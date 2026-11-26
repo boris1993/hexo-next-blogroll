@@ -13,6 +13,20 @@
     "loadFailed": "Verification failed to load. Check your network connection and refresh the page.",
     "initFailed": "Verification failed to initialize. Please refresh the page."
   },
+  "submission": {
+    "success": "Your site was submitted for review.",
+    "failed": "Your site could not be submitted. Please try again.",
+    "networkError": "Could not reach the submission service. Check your connection and try again.",
+    "invalidText": "Enter a site name and description of up to 20 characters each, without line breaks.",
+    "invalidUrl": "Enter HTTPS URLs without credentials or line breaks for your site and favicon.",
+    "delimiter": "None of the fields may contain the linkgrid delimiter %s.",
+    "linkgridFormat": "These details cannot be displayed in this blogroll. Try changing the text or using different URLs.",
+    "invalidField": "Check the site details and try again.",
+    "invalidTurnstile": "Verification failed. Complete the verification and try again.",
+    "turnstileUnavailable": "The verification service is unavailable. Please try again later.",
+    "duplicate": "This site URL has already been submitted.",
+    "rateLimited": "Too many attempts. Please wait and try again."
+  },
   "logs": {
     "turnstileError": "[blogroll] Turnstile error: %s",
     "turnstileInitFailed": "Failed to initialize Turnstile."

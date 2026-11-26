@@ -8,6 +8,8 @@ const resolveConfig = require('./src/config/config');
 const registerFilter = require('./src/injection/register-filter');
 const registerGeneratorTag = require('./src/injection/register-tag');
 const registerTag = require('./src/form/register-tag');
+const {encodeAttribute} = require('./src/helpers');
+const formatLinkgridRow = require('./src/injection/format-linkgrid-row');
 const LinkSource = require('./src/sources/link-source');
 const scanTemplateTags = require('./src/injection/scan-template-tags');
 
@@ -41,10 +43,10 @@ hexo.extend.filter.register('theme_inject', (injects) => {
     injects.bodyEnd.raw(
       'blogroll-form-client',
       `
-<script>${util.getFileContent('src/form/client.js')};</script>
+<script>(${util.getFileContent('src/form/client.js')})(${encodeAttribute}, ${formatLinkgridRow});</script>
       `,
     );
-    unregisterFilter = registerFilter(hexo, currentConfig, new LinkSource());
+    unregisterFilter = registerFilter(hexo, currentConfig, new LinkSource(currentConfig.serverURL));
   }
 });
 

@@ -3,8 +3,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {Script} = require('node:vm');
 const {JSDOM} = require('jsdom');
 const renderForm = require('../../src/form/render-form');
+const {encodeAttribute} = require('../../src/helpers');
+const formatLinkgridRow = require('../../src/injection/format-linkgrid-row');
 
 const locales = {
   'zh-hans': {
@@ -26,7 +29,8 @@ const config = {
   turnstileSiteKey: '1x00000000000000000000AA',
 };
 
-const client = fs.readFileSync(require.resolve('../../src/form/client.js'), 'utf8');
+const filename = require.resolve('../../src/form/client.js');
+const client = new Script(`(${fs.readFileSync(filename, 'utf8')})(${encodeAttribute}, ${formatLinkgridRow});`, {filename});
 
 function createDOM(t, lang, options = {}) {
   const dom = new JSDOM(renderForm({...config, lang}), options);
@@ -66,6 +70,22 @@ for (const [lang, {text, widget}] of Object.entries(locales)) {
       captchaInitFailed: text.captcha.initFailed,
       turnstileError: text.logs.turnstileError,
       turnstileInitFailed: text.logs.turnstileInitFailed,
+      submission: {
+        success: text.submission.success,
+        failed: text.submission.failed,
+        networkError: text.submission.networkError,
+        invalidText: text.submission.invalidText,
+        invalidUrl: text.submission.invalidUrl,
+        delimiter: text.submission.delimiter,
+        linkgridFormat: text.submission.linkgridFormat,
+        errors: {
+          INVALID_FIELD: text.submission.invalidField,
+          INVALID_TURNSTILE: text.submission.invalidTurnstile,
+          TURNSTILE_UNAVAILABLE: text.submission.turnstileUnavailable,
+          SITE_URL_EXISTS: text.submission.duplicate,
+          RATE_LIMITED: text.submission.rateLimited,
+        },
+      },
     });
   });
 
@@ -85,7 +105,7 @@ for (const [lang, {text, widget}] of Object.entries(locales)) {
       },
     };
 
-    dom.window.eval(client);
+    client.runInContext(dom.getInternalVMContext());
 
     assert.equal(options.language, widget);
 
@@ -111,7 +131,7 @@ for (const [lang, {text, widget}] of Object.entries(locales)) {
       },
     };
 
-    dom.window.eval(client);
+    client.runInContext(dom.getInternalVMContext());
 
     const status = dom.window.document.querySelector(
       '[data-blogroll-turnstile-status]',

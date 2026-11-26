@@ -2,8 +2,9 @@
 
 const createTranslator = require('../i18n');
 const {encodeAttribute} = require('../helpers');
+const {resolveLinkgridOptions} = require('../injection/linkgrid-options');
 
-function renderForm({serverURL, lang, turnstileSiteKey}) {
+function renderForm({serverURL, lang, turnstileSiteKey, linkgridOptions}) {
   const t = createTranslator(lang);
   const clientMessages = {
     captchaLoadFailed: t('captcha.loadFailed'),
@@ -11,15 +12,33 @@ function renderForm({serverURL, lang, turnstileSiteKey}) {
     // Preserve the placeholder for browser console formatting.
     turnstileError: t('logs.turnstileError', '%s'),
     turnstileInitFailed: t('logs.turnstileInitFailed'),
+    submission: {
+      success: t('submission.success'),
+      failed: t('submission.failed'),
+      networkError: t('submission.networkError'),
+      invalidText: t('submission.invalidText'),
+      invalidUrl: t('submission.invalidUrl'),
+      delimiter: t('submission.delimiter', '%s'),
+      linkgridFormat: t('submission.linkgridFormat'),
+      errors: {
+        INVALID_FIELD: t('submission.invalidField'),
+        INVALID_TURNSTILE: t('submission.invalidTurnstile'),
+        TURNSTILE_UNAVAILABLE: t('submission.turnstileUnavailable'),
+        SITE_URL_EXISTS: t('submission.duplicate'),
+        RATE_LIMITED: t('submission.rateLimited'),
+      },
+    },
   };
-  const normalizedServerURL = encodeAttribute(serverURL);
+  const {delimiter, comment} = resolveLinkgridOptions(linkgridOptions);
 
   return `
 <form data-blogroll-form
       class="blogroll-form"
       method="post"
       lang="${encodeAttribute(lang)}"
-      data-server-url="${normalizedServerURL}"
+      data-server-url="${encodeAttribute(serverURL)}"
+      data-blogroll-delimiter="${encodeAttribute(delimiter)}"
+      data-blogroll-comment="${encodeAttribute(comment)}"
       data-blogroll-i18n="${encodeAttribute(JSON.stringify(clientMessages))}"
       aria-label="${encodeAttribute(t('form.title'))}"
 >

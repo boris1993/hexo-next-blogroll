@@ -1,15 +1,39 @@
 'use strict';
 
-const fs = require('node:fs/promises');
-const path = require('node:path');
-
 class LinkSource {
+  constructor(serverURL) {
+    this.endpoint = new URL('/api/v1/sites', serverURL);
+  }
+
   async getBlogrollLinks() {
-    const rawText = await fs.readFile(path.resolve(__dirname, 'fixture.json'), 'utf-8');
-    const records = JSON.parse(rawText);
+    const secret = process.env.BLOGROLL_BUILD_SECRET;
+    if (!secret?.trim()) {
+      throw new Error('BLOGROLL_BUILD_SECRET is required to generate blogroll links');
+    }
+
+    let response;
+    try {
+      response = await fetch(this.endpoint, {
+        headers: {Authorization: `Bearer ${secret}`},
+        redirect: 'error',
+      });
+    } catch {
+      throw new Error('Could not request the approved blogroll links');
+    }
+
+    if (!response.ok) {
+      throw new Error(`Could not fetch approved blogroll links (HTTP ${response.status})`);
+    }
+
+    let records;
+    try {
+      records = await response.json();
+    } catch {
+      throw new Error('Approved blogroll links response is invalid JSON');
+    }
 
     if (!Array.isArray(records)) {
-      throw new TypeError('Records must be an array');
+      throw new TypeError('Approved blogroll links response must be an array');
     }
 
     return records;
