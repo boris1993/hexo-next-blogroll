@@ -6,6 +6,21 @@ import { randomBytes } from 'node:crypto';
 import { startServer } from '../../index.js';
 import { freshDatabase } from '../../test-support/database.js';
 import { digest } from '../../core/admin/security.js';
+import { dispatch } from '../../core/admin/webhooks.js';
+
+test('webhook delivery uses a 10-second timeout and reports an aborted request', async t => {
+  const signal = AbortSignal.abort(new DOMException('Timed out', 'TimeoutError'));
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => signal);
+  const fetch = t.mock.fn(async (_url, { signal }) => signal.throwIfAborted());
+  const target = { id: 1, name: 'Build', url: 'https://hooks.example/build' };
+  const response = await dispatch([target], fetch);
+
+  assert.deepEqual(timeout.mock.calls.map(call => call.arguments), [[10_000]]);
+  assert.equal(fetch.mock.calls[0].arguments[1].signal, signal);
+  assert.deepEqual(await response.json(), {
+    results: [{ id: 1, name: 'Build', ok: false, httpStatus: null, code: 'TIMEOUT' }],
+  });
+});
 
 for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];

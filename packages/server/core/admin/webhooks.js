@@ -60,7 +60,7 @@ export async function deploymentTargets({ orm, schema: { settings, webhooks } },
 }
 
 async function deliver({ id, name, url }, fetch) {
-  const signal = AbortSignal.timeout(5000);
+  const signal = AbortSignal.timeout(10_000);
   try {
     const response = await fetch(parseTarget(url).href, {
       method: 'POST', redirect: 'manual', credentials: 'omit', signal,

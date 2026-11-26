@@ -309,7 +309,7 @@ If the switch is off, return `409 WEBHOOKS_DISABLED`.
 If it is on and there are no targets, return `409 NO_WEBHOOKS`.
 Both errors occur before dispatch.
 
-For each configured target, make an asynchronous HTTPS `POST` with an empty body and a bounded timeout.
+For each configured target, make an asynchronous HTTPS `POST` with an empty body and a 10-second timeout.
 Keep the incoming request open until outcomes are available.
 A target's `2xx` means it accepted the trigger.
 Do not follow redirects or forward portal credentials.
