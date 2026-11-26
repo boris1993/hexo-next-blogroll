@@ -11,9 +11,8 @@ The contracts cover [HTTP behavior](APIS.md) and [storage](DATABASE_SCHEMA.md).
 - [x] Insert fixture-backed links at the marker in `linkgrid` and `lg` while preserving manual entries. [Link source](packages/plugin/src/sources/link-source.js)
 - [x] Validate plugin configuration and cover rendering and regeneration in the [Hexo lifecycle tests](packages/plugin/test/integration/lifecycle.test.js).
 
-The server package has yet to be created.
-The form's submit handler currently stops at `preventDefault()`, and the generator reads a local fixture.
-The first available assignments are milestone 1 for `server_fullstack` and the stubbed client work in milestone 3 for `hexo_plugin`.
+The service starts with persistent storage on MySQL and PostgreSQL.
+Milestone 2 adds the public API. The NexT clients have passed tests with stubbed responses and await integration with the running service.
 
 ## Ownership and handoff
 
@@ -27,12 +26,14 @@ The first available assignments are milestone 1 for `server_fullstack` and the s
 
 ## 1. Start the service with persistent storage
 
-- [ ] `server_fullstack` Create the server package and its scoped test command.
+- [x] `server_fullstack` Create the server package and its scoped test command.
   Select MySQL or PostgreSQL from the connection settings and fail startup on conflicting values.
-- [ ] `server_fullstack` Implement the [schema and startup migrations](DATABASE_SCHEMA.md#startup-and-migrations).
+- [x] `server_fullstack` Implement the [schema and startup migrations](DATABASE_SCHEMA.md#startup-and-migrations).
   Start twice on each database and verify that rows and migration history survive the restart.
   Exercise migration failure, uniqueness of normalized site URLs and paths that differ only in case.
-- [ ] `reviewer` Check startup failure handling and compare the constraint and migration test results from both databases.
+- [x] `reviewer` Check startup failure handling and compare the constraint and migration test results from both databases.
+
+The scoped suite ran against MySQL 8.4 and PostgreSQL 17 with no skips. Both engines also passed a separate CLI startup from an empty database.
 
 ## 2. Accept submissions and serve approved links
 
