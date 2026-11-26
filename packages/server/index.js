@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { errorResponse, validateTransport } from './core/http.js';
 import { readAsset } from './assets.js';
 import { createApplication } from './core/application.js';
+import { migrateDatabase } from './scripts/db-migrate.js';
 
 export function nodeRequestURL(env) {
   const loopback = new BlockList();
@@ -39,6 +40,7 @@ export function nodeRequestURL(env) {
 
 export async function startServer(env = process.env, dependencies) {
   const requestURL = nodeRequestURL(env);
+  if (env.BLOGROLL_AUTO_MIGRATE !== 'false') await migrateDatabase(env);
   const app = await createApplication(env, { readAsset, ...dependencies });
   const server = createServer(async (incoming, outgoing) => {
     try {

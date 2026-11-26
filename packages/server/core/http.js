@@ -49,3 +49,10 @@ export function errorResponse(error) {
   const { status, code, message, field } = error;
   return Response.json({ error: { code, message, field } }, { status });
 }
+
+export function databaseUnavailableResponse(request) {
+  const response = errorResponse(new HttpError(503, 'DATABASE_UNAVAILABLE', 'The database is unavailable. Check the deployment migration status and try again.'));
+  if (new URL(request.url).pathname === '/api/v1/submit') response.headers.set('access-control-allow-origin', '*');
+  response.headers.set('cache-control', 'no-store');
+  return response;
+}

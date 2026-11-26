@@ -1,6 +1,6 @@
 'use strict';
 
-import { errorResponse, validateTransport } from '../core/http.js';
+import { databaseUnavailableResponse, errorResponse, validateTransport } from '../core/http.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const digest = value => createHash('sha256').update(value).digest();
@@ -8,9 +8,16 @@ const digest = value => createHash('sha256').update(value).digest();
 export function vercelHandler(env, initialize) {
   let running;
   function application() {
-    running ??= initialize().catch(error => {
+    running ??= Promise.resolve().then(() => {
+      if (env.BLOGROLL_MIGRATION_DATABASE_URL !== undefined) {
+        console.error('Remove BLOGROLL_MIGRATION_DATABASE_URL from the Vercel Function environment. Supply it to the build only.');
+        return null;
+      }
+      return initialize();
+    }).catch(() => {
       running = undefined;
-      throw error;
+      console.error('Vercel database is unavailable. Check the deployment migration status.');
+      return null;
     });
     return running;
   }
@@ -33,9 +40,12 @@ export function vercelHandler(env, initialize) {
         });
       }
       if (request.method !== 'GET') return new Response(null, { status: 405, headers: { ...headers, allow: 'GET' } });
-      await (await application()).maintain();
+      const app = await application();
+      if (!app) return databaseUnavailableResponse(request);
+      await app.maintain();
       return new Response(null, { status: 204, headers });
     }
-    return (await application()).fetch(request);
+    const app = await application();
+    return app ? app.fetch(request) : databaseUnavailableResponse(request);
   };
 }

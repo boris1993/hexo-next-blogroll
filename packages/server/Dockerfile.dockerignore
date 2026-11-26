@@ -9,6 +9,10 @@
 !packages/server/assets.js
 !packages/server/core/
 !packages/server/core/**
+!packages/server/drizzle/
+!packages/server/drizzle/**
+!packages/server/scripts/
+!packages/server/scripts/db-migrate.js
 !packages/server/admin/
 !packages/server/admin/index.html
 !packages/server/admin/vite.config.js

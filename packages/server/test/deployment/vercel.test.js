@@ -1,11 +1,17 @@
 'use strict';
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { attachDatabasePool } from '@vercel/functions';
+import { createApplication } from '../../core/application.js';
 import { openDatabase } from '../../core/database/adapter.js';
+import { databaseConfig } from '../../core/database/config.js';
+import { freshDatabase } from '../../test-support/database.js';
 import { vercelHandler } from '../../vercel/handler.js';
 
+const migrationScript = fileURLToPath(new URL('../../scripts/db-migrate.js', import.meta.url));
 const call = (path, method = 'GET', token = '') => new Request('https://example.test' + path, {
   method, headers: { authorization: token },
 });
@@ -40,9 +46,76 @@ test('Vercel can retry application startup after a temporary database failure', 
     if (++attempts === 1) throw new Error('Database unavailable');
     return { fetch: () => new Response(null, { status: 200 }) };
   });
-  await assert.rejects(handle(call('/admin/login')), /Database unavailable/);
+  const unavailable = await handle(call('/api/v1/submit', 'POST'));
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers.get('cache-control'), 'no-store');
+  assert.equal(unavailable.headers.get('access-control-allow-origin'), '*');
+  assert.equal((await unavailable.json()).error.code, 'DATABASE_UNAVAILABLE');
   assert.equal((await handle(call('/admin/login'))).status, 200);
 });
+
+test('Vercel rejects a migration credential in the Function environment before opening the database', async () => {
+  const env = { BLOGROLL_MIGRATION_DATABASE_URL: 'build-only', CRON_SECRET: 'cron' };
+  const handle = vercelHandler(env, () => assert.fail('opened the runtime database'));
+  assert.equal((await handle(call('/admin/login'))).status, 503);
+  assert.equal((await handle(call('/api/maintenance', 'GET', 'Bearer cron'))).status, 503);
+});
+
+test('cloud migration commands fail closed and Vercel preview skips migration', () => {
+  const env = { ...process.env, DATABASE_URL: 'unused-runtime-credential' };
+  delete env.BLOGROLL_MIGRATION_DATABASE_URL;
+  delete env.VERCEL_ENV;
+  delete env.VERCEL_TARGET_ENV;
+  const run = (mode, extra = {}) => spawnSync(process.execPath, [migrationScript, mode], { env: { ...env, ...extra }, encoding: 'utf8' });
+  const missingTarget = run('--vercel');
+  assert.equal(missingTarget.status, 1);
+  assert.match(missingTarget.stderr, /Automatically expose System Environment Variables/);
+  const production = run('--vercel', { VERCEL_ENV: 'production' });
+  assert.equal(production.status, 1);
+  assert.match(production.stderr, /Set BLOGROLL_MIGRATION_DATABASE_URL/);
+  const workers = run('--deploy');
+  assert.equal(workers.status, 1);
+  assert.match(workers.stderr, /Set BLOGROLL_MIGRATION_DATABASE_URL/);
+  const preview = run('--vercel', { VERCEL_ENV: 'preview', BLOGROLL_MIGRATION_DATABASE_URL: 'unused-build-credential' });
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(preview.stdout, '');
+});
+
+for (const type of ['MYSQL', 'PG']) {
+  const source = process.env[`TEST_${type}_URL`];
+  test(`${type} Vercel Function waits for production build migration`, {
+    skip: !source && `set TEST_${type}_URL`,
+  }, async t => {
+    const { env } = await freshDatabase(t, source);
+    const database = openDatabase(databaseConfig(env));
+    let app;
+    try {
+      const handle = vercelHandler(env, async () => {
+        app = await createApplication(env, { onPool: attachDatabasePool });
+        return app;
+      });
+      assert.equal((await handle(call('/admin'))).status, 503);
+      const [{ installed }] = await database.query(`SELECT COUNT(*) AS installed FROM information_schema.tables
+        WHERE table_schema = ${type === 'PG' ? 'current_schema()' : 'DATABASE()'} AND table_name = 'sites'`);
+      assert.equal(Number(installed), 0);
+
+      const build = spawnSync(process.execPath, [migrationScript, '--vercel'], {
+        encoding: 'utf8',
+        env: {
+          ...process.env, VERCEL_ENV: 'production', VERCEL_TARGET_ENV: 'production',
+          DATABASE_URL: 'unused-runtime-credential', BLOGROLL_MIGRATION_DATABASE_URL: env.DATABASE_URL,
+        },
+      });
+      assert.equal(build.status, 0, build.stderr);
+      const first = await handle(call('/admin'));
+      assert.equal(first.status, 302);
+      assert.equal(first.headers.get('location'), '/admin/register');
+    } finally {
+      await app?.close();
+      await database.close();
+    }
+  });
+}
 
 test('Vercel attaches idle release tracking to each supported native database pool', async () => {
   for (const dialect of ['mysql', 'postgres']) {

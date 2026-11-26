@@ -8,6 +8,7 @@ import test from 'node:test';
 import { openDatabase } from '../../core/database/adapter.js';
 import { databaseConfig } from '../../core/database/config.js';
 import { freshDatabase } from '../../test-support/database.js';
+import { migrateDatabase } from '../../scripts/db-migrate.js';
 
 async function startWorker(t, url) {
   const ready = Promise.withResolvers();
@@ -45,7 +46,7 @@ async function startWorker(t, url) {
 
 for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
-  test(`${type} Worker migrates, serves the portal, refreshes cached sites and schedules cleanup`, {
+  test(`${type} Worker requires a pre-migrated database, serves the portal, refreshes cached sites and schedules cleanup`, {
     skip: !(source && process.env.TEST_WRANGLER) && 'set TEST_WRANGLER and TEST_MYSQL_URL or TEST_PG_URL, and build the admin UI',
   }, async t => {
     const { env } = await freshDatabase(t, source);
@@ -53,6 +54,15 @@ for (const type of ['MYSQL', 'PG']) {
     try {
       const base = await startWorker(t, env.DATABASE_URL);
       const request = (path, options) => fetch(base + path, options);
+      const unready = await request('/', { redirect: 'manual' });
+      assert.equal(unready.status, 503, await unready.text());
+      const submission = await request('/api/v1/submit', { method: 'POST' });
+      assert.equal(submission.status, 503);
+      assert.equal(submission.headers.get('access-control-allow-origin'), '*');
+      const [{ installed }] = await db.query(`SELECT COUNT(*) AS installed FROM information_schema.tables
+        WHERE table_schema = ${type === 'PG' ? 'current_schema()' : 'DATABASE()'} AND table_name = 'sites'`);
+      assert.equal(Number(installed), 0);
+      await migrateDatabase(env);
       assert.equal((await request('/', { redirect: 'manual' })).headers.get('location'), '/admin');
       const first = await request('/admin', { redirect: 'manual', headers: { accept: 'application/json' } });
       assert.equal(first.status, 302, (await first.text()).slice(0, 1200));
@@ -84,7 +94,6 @@ for (const type of ['MYSQL', 'PG']) {
       const cleanup = await request('/__scheduled?cron=0+*+*+*+*');
       assert.equal(cleanup.status, 200, await cleanup.text());
       assert.deepEqual(await db.query('SELECT id FROM sites'), []);
-      assert.deepEqual(await db.query('SELECT version FROM blogroll_schema_migrations ORDER BY version'), [{ version: 1 }, { version: 2 }]);
     } finally {
       await db.close();
     }

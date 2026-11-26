@@ -2,7 +2,7 @@
 
 import { databaseConfig } from './database/config.js';
 import { openDatabase } from './database/adapter.js';
-import { migrate } from './database/migrate.js';
+import { assertDatabaseReady } from './database/readiness.js';
 import { errorResponse, validateTransport } from './http.js';
 import { submit } from './public-api/submit.js';
 import { runMaintenance } from './maintenance.js';
@@ -12,9 +12,8 @@ import { approvedSites } from './public-api/sites.js';
 export async function createApplication(env, dependencies = {}) {
   const database = openDatabase(databaseConfig(env), { onPool: dependencies.onPool });
   try {
-    const application = bindApplication(database, env, dependencies);
-    await migrate(database, env);
-    return application;
+    await assertDatabaseReady(database);
+    return bindApplication(database, env, dependencies);
   } catch (error) {
     await database.close();
     throw error;

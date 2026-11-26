@@ -4,12 +4,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { bindApplication } from '../core/application.js';
 import { databaseConfig } from '../core/database/config.js';
 import { openDatabase } from '../core/database/adapter.js';
-import { migrate } from '../core/database/migrate.js';
+import { assertDatabaseReady } from '../core/database/readiness.js';
+import { databaseUnavailableResponse } from '../core/http.js';
 
 const events = new AsyncLocalStorage();
 const applications = new WeakMap();
 const database = {
   query: (...args) => events.getStore().query(...args),
+  withConnection: work => events.getStore().withConnection(work),
   transaction: work => events.getStore().transaction(work),
 };
 
@@ -29,8 +31,8 @@ async function run(env, work) {
           throw new Error('Hyperdrive requires a strict SQL mode on the MySQL origin');
         }
       }
-      await migrate(connection, env);
-      // Concurrent cold requests may both migrate. Share only completed state.
+      await assertDatabaseReady(connection);
+      // Cold requests use independent connections. Share only ready applications.
       app = applications.get(env);
       if (!app) {
         app = bindApplication(database, env, {
@@ -49,8 +51,13 @@ async function run(env, work) {
 }
 
 export default {
-  fetch(request, env) {
-    return run(env, app => app.fetch(request));
+  async fetch(request, env) {
+    try {
+      return await run(env, app => app.fetch(request));
+    } catch {
+      console.error('Cloudflare database is unavailable. Check the deployment migration status and Hyperdrive binding.');
+      return databaseUnavailableResponse(request);
+    }
   },
   scheduled(event, env) {
     return run(env, app => app.maintain());
