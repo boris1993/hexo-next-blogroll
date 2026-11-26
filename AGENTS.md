@@ -185,7 +185,7 @@ In the link management page, admin can view links stored in the database. Links 
 Admin can do fuzzy search, can filter by the state (all, pending review, approved, deleted). Filtering `all` items shouldn't contain deleted items.
 In the settings page, admin can update the password, setup or remove TOTP and Passkeys, and can manage the webhooks.
 Generate and persist independent installation-level keys for Hexo builds and TOTP encryption. Reuse them across restarts and replicas. Authenticated settings can reveal, copy and reset only the build key. A reset replaces it immediately and the interface explains how to update the build environment.
-Encrypt TOTP seeds with the installation key using AES-256-GCM. Protect database backups as sensitive data because they contain both the key and ciphertext. During upgrade, import a usable legacy build key and verify the legacy TOTP key against any active enrollment before importing it. If verification fails, preserve the existing enrollment and report an actionable migration error.
+Encrypt TOTP seeds with the installation key using AES-256-GCM. Protect database backups as sensitive data because they contain both the key and ciphertext.
 A recovery code should be generated when TOTP is enabled and stored as plain text in database.
 Admin user must provide the current TOTP code when removing TOTP, and only remove TOTP when the code is correct.
 Admin can view and re-generate the recovery code in the settings page.
@@ -234,7 +234,9 @@ Database connection details can be provided by a connection string
 or by environment variables (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_SCHEMA`, etc., prefixed by database type like `MYSQL` or `PG`).
 Throw error when the database connection details has conflict (for example, providing `MYSQL_HOST` with `PG_DB_USER`).
 Database connection should be pooled if possible.
-Database should support migration, and should perform migrate upon startup when the applied migration is not up-to-date.
+Use Drizzle for database queries, transactions, and migrations. For a structure change, update both dialect schemas, generate and review both migrations, and test them against MySQL and PostgreSQL. See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for the schema design, source locations, and initialization rules.
+Apply reviewed migrations with `db:migrate` using a direct database connection. Docker and local Node run migrations at startup by default. Vercel and Cloudflare run them as part of the production release. Cloud runtimes check database readiness using their application account.
+After the first release, keep deployment-time migrations compatible with the previous running version. Remove old columns in a later release after the previous version is gone.
 
 Server should be able to be deployed on various platforms, including self-hosted Docker, Vercel, and CloudFlare Worker.
 Can build wrapper if needed. For example:
@@ -249,6 +251,7 @@ Can build wrapper if needed. For example:
 - Name files `*.test.js` and place them in the matching feature directory under `test/`
 - Use jsdom for browser behavior and `test/integration/lifecycle.test.js` for Hexo and NexT generation behavior
 - Add focused regression cases for behavior changes
+- Verify empty installs, repeated and concurrent migrations, readiness, and interrupted MySQL DDL on both real database engines where applicable. Verify Docker startup, both cloud release gates, and Hyperdrive queries and transactions.
 - Exercise fresh and upgraded databases on both engines, concurrent startup, safe origin detection on each adapter, key reset across warmed instances, and TOTP without manual key setup. Include rejected proxy spoofing, password length boundaries, three-language UI and a NexT build with a reset key.
 - Tests should cover at least 80% of the branches
 - Tests should be scoped (e.g. `plugin:test`, `server:test`)

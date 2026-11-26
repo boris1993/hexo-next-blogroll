@@ -117,7 +117,7 @@ The portal stores theme and language preferences in the browser.
 | `build_secret` | MySQL `MEDIUMTEXT` or PostgreSQL `text` | Current bearer secret, readable and replaceable only by the authenticated admin. New values encode 32 random bytes in base64url. |
 | `totp_encryption_key` | Binary data | A persistent 32-byte AES-256-GCM key used only by the service. |
 
-Migration 2 initializes the installation row under the migration lock. On upgrade, import a usable legacy build secret and validate the legacy TOTP key against any existing enrollment before persisting it. An invalid or missing legacy TOTP key leaves the enrollment intact and the upgrade unready. Incomplete TOTP setup can be restarted after upgrade.
+Installation initialization independently generates 32 random bytes for each key and inserts the singleton row under the migration lock. Subsequent initializations reuse the committed row.
 
 Read the committed build secret on each authenticated-list request before consulting the published-list cache. Reset replaces the build secret atomically and leaves the published-list revision and TOTP key intact. Back up the database as sensitive data because it contains this key and the encrypted authenticator seeds.
 
@@ -237,17 +237,23 @@ This design needs no deployment queue or audit table.
 
 ## Startup and migrations
 
+The executable definitions are [MySQL](packages/server/core/database/mysql-schema.js) and [PostgreSQL](packages/server/core/database/postgres-schema.js). Their Drizzle Kit migrations and snapshots are stored in [drizzle/mysql](packages/server/drizzle/mysql/) and [drizzle/postgres](packages/server/drizzle/postgres/).
+
+After editing both definitions, generate and review the migrations from the repository root.
+
+```sh
+pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.mysql.config.js
+pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.postgres.config.js
+```
+
 1. Resolve the dialect and connection details from the connection string or database-prefixed environment variables.
    Fail startup when supplied values conflict or identify different engines.
    Open the selected adapter and use a pool where the runtime supports it.
-2. Track applied migrations by unique ordered `version` and UTC `applied_at` in `schema_migrations`, or the migration tool's equivalent ledger.
-   Serialize startup migrations across instances using the adapter's migration lock.
-3. Apply pending versions in order before serving requests.
-   Record a version only after all its changes succeed.
-   Use transactional DDL where supported.
-   MySQL DDL can commit implicitly, so make interrupted migrations resumable and verify their postconditions before recording success.
-   A failed migration leaves the instance unready.
+2. Run `db:migrate` over a direct database connection. A database-level lock serializes concurrent runs. Drizzle applies committed migrations in order and records completed migrations in its own ledger. Use an empty database for the first Drizzle release. A database with legacy project tables is rejected and left intact.
+3. PostgreSQL applies DDL transactionally. MySQL DDL can commit implicitly. A resumed migration verifies previously created objects before continuing, and a conflicting definition stops the migration. Before serving requests, the application checks the migration ledger and the singleton settings and installation rows.
    [MySQL implicit commits](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html)
 4. Run retention and expiry cleanup independently of schema migration.
-   Docker and serverless wrappers using external MySQL or PostgreSQL share these invariants.
+   Docker and local Node apply migrations by default. Vercel and Cloudflare run migrations at release time and use a regular application account for runtime access.
    A future D1 adapter must supply equivalent constraints and transaction behavior.
+
+For MySQL, keep a new table's full definition in its resumable `CREATE TABLE IF NOT EXISTS` statement, including its constraints and indexes. Put later changes to that table in a separate migration. For changes to an existing table, check the exact resulting definition before skipping a completed step. Test retry after an interruption for each new DDL migration.

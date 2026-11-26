@@ -4,7 +4,7 @@ The plugin adds a link exchange form and build-time blogroll entries to a Hexo s
 
 ## Set up the server
 
-Use an empty MySQL or PostgreSQL database for a new installation. The database account needs privileges to apply the schema and read or write its tables. The server applies pending migrations and creates its keys before serving requests. See [database requirements](DATABASE_SCHEMA.md#startup-and-migrations).
+Create an empty MySQL or PostgreSQL database for the first release. Use a migration account that can manage schema objects and initialize their rows. On MySQL, that includes `DROP` for verification tables and `REFERENCES` for foreign keys. A separate application account needs read and write access to application tables and read access to the migration ledger. On PostgreSQL, both accounts must use the same application schema in their search path, usually `public`. After the first migration, grant the application account `USAGE` on its application schema and sequences, `USAGE` on `drizzle`, and `SELECT` on `drizzle.__drizzle_migrations`. See [database requirements](DATABASE_SCHEMA.md#startup-and-migrations).
 
 | Environment variable | Value |
 | --- | --- |
@@ -21,7 +21,7 @@ pnpm --dir packages/server start
 
 Open `http://localhost:3000` to create the first admin account. The portal prompts for sign-in after registration.
 
-Before upgrading, stop all old server instances. Keep their `BLOGROLL_BUILD_SECRET` and `TOTP_ENCRYPTION_KEY` in place for the first successful startup so any existing build key and authenticator enrollment can be imported. Run the upgraded version everywhere before resetting the build key. You can remove those two server variables and `ADMIN_ORIGIN` after verifying sign-in and a Hexo build. Keep database backups private because they contain the automatically managed keys.
+Local startup applies pending migrations and creates the installation keys. For a database that already has project tables from development before Drizzle, create a new empty database and point `DATABASE_URL` to it. Keep database backups private because they contain the automatically managed keys.
 
 ### Docker
 
@@ -31,6 +31,14 @@ Build and run the image from the repository root. Put the server settings in an 
 docker build -f packages/server/Dockerfile -t hexo-next-blogroll .
 docker run --rm --env-file .env -e NODE_ENV=development -p 127.0.0.1:3000:3000 hexo-next-blogroll
 ```
+
+The container runs migrations before opening port 3000. Read `docker logs <container>` if it exits before startup. To run only migrations, use the same image with an environment file containing the migration account's connection.
+
+```sh
+docker run --rm --env-file .env.migration hexo-next-blogroll node scripts/db-migrate.js
+```
+
+After migrating separately, use the application account in the normal container and set `BLOGROLL_AUTO_MIGRATE=false`. The server will still check that the database is ready.
 
 If your Docker engine forwards the published port through its bridge gateway and the app returns `403`, add that gateway's IP to `TRUSTED_PROXY_IPS` for the local container. For native local development, run the server directly as shown above.
 
@@ -46,15 +54,31 @@ location / {
 
 ### Vercel
 
-Set the project root to `packages/server` and choose Node 24.x. Set `ENABLE_EXPERIMENTAL_COREPACK=1` so the build uses pnpm 12.21.0 and the workspace lockfile. The project builds the portal, serves its assets, and routes the admin pages and APIs to one Node function. [Vercel configuration](packages/server/vercel.json) · [Vercel build settings](https://vercel.com/docs/builds/configure-a-build#corepack)
+Set the project root to `packages/server` and choose Node 24.x. Under **Settings → Environment Variables**, enable **Automatically expose System Environment Variables** and add `ENABLE_EXPERIMENTAL_COREPACK=1`. Set `DATABASE_URL` to the limited application account, then add `TURNSTILE_SECRET_KEY` and a random `CRON_SECRET`. The server uses `CRON_SECRET` to authorize daily cleanup. Set the Preview `DATABASE_URL` to a separate database and initialize it with `pnpm --dir packages/server db:migrate` using its migration account. [Vercel configuration](packages/server/vercel.json) · [Vercel build settings](https://vercel.com/docs/builds/configure-a-build#corepack)
 
-Add the server settings and a random `CRON_SECRET` to the project environment. The configuration runs daily maintenance against the same database. The maintenance route checks `CRON_SECRET` before purging expired rows.
+The production build runs `db:migrate` with `BLOGROLL_MIGRATION_DATABASE_URL`, the migration account's direct connection. Vercel exposes ordinary project secrets to Functions too. For Git releases, use the production build hook with a source that injects this variable only into the build. If your project uses dashboard variables alone, run the following from a linked checkout or a protected CI job with the variable supplied by its secret store. Use this as the production release entry point so each commit triggers one production deployment. [Vercel environment variables](https://vercel.com/docs/environment-variables) · [Vercel build-only CLI variables](https://vercel.com/docs/cli/deploy#build-env)
+
+```sh
+vercel deploy --prod --build-env "BLOGROLL_MIGRATION_DATABASE_URL=$BLOGROLL_MIGRATION_DATABASE_URL"
+```
+
+Check the deployment's **Build Logs** if the production migration fails. The Vercel function checks that the database is ready and returns `503` when initialization is incomplete.
 
 ### Cloudflare Workers
 
-Build the portal with `pnpm --dir packages/server build`. Create a Hyperdrive configuration with query caching disabled for the external MySQL or PostgreSQL database, then put its ID in the Wrangler configuration. The Worker reads its connection from `HYPERDRIVE`. Wrangler binds the built portal as `ASSETS` and configures hourly cleanup. MySQL origins must enable `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` globally. [Wrangler configuration](packages/server/cloudflare/wrangler.jsonc) · [Hyperdrive cache configuration](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/#disable-caching)
+Create a Hyperdrive configuration for the application account with query caching disabled. Paste its ID into `hyperdrive` in the Wrangler configuration. Set `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. MySQL origins must enable `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` globally. The Worker uses a paid CPU budget for Argon2id and runs cleanup hourly. [Wrangler configuration](packages/server/cloudflare/wrangler.jsonc) · [Hyperdrive cache configuration](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/#disable-caching) · [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 
-Set `TURNSTILE_SECRET_KEY` as a Worker secret. Deploy with `wrangler deploy --config packages/server/cloudflare/wrangler.jsonc`. The configuration uses a paid Workers CPU budget for Argon2id password hashing. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
+Connect the Git repository and open **Settings → Build**. Set these values for the production branch.
+
+| Setting | Value |
+| --- | --- |
+| Root directory | `packages/server` |
+| Build command | `pnpm run build` |
+| Deploy command | `pnpm run cloudflare:deploy` |
+| Build variable | `NODE_VERSION=24.22.1` |
+| Build secret | `BLOGROLL_MIGRATION_DATABASE_URL`, the migration account's direct connection |
+
+The deploy command runs the migration before uploading the Worker. If migration fails, open the deployment's **Build logs** in Cloudflare. For previews, initialize a separate database and put its Hyperdrive ID in `previews.hyperdrive`. Set the Preview Command to `pnpm exec wrangler preview --config cloudflare/wrangler.jsonc` and keep production migration credentials scoped to production builds. [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
 
 ## Connect a NexT site
 

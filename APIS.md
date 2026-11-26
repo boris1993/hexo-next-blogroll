@@ -38,6 +38,7 @@ An unknown resource returns `404 NOT_FOUND`. Throttled requests return `429 RATE
 Reject malformed JSON with `400 INVALID_JSON` and unsupported body types with `415 UNSUPPORTED_MEDIA_TYPE`.
 JSON bodies over 32 KiB return `413 PAYLOAD_TOO_LARGE`.
 Unexpected failures use `500 INTERNAL_ERROR`.
+On Vercel and Cloudflare Workers, requests that need an unavailable or uninitialized database can return `503 DATABASE_UNAVAILABLE`.
 Route-specific codes below use the same envelope.
 
 Serve the admin portal and its API on the same origin.
