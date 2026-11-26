@@ -2,7 +2,10 @@ packages:
   - packages/*
   - docs
 allowBuilds:
+  esbuild: true
   hexo-util: true
+  sharp: true
+  workerd: true
 packageExtensions:
   hexo-theme-next@8.29.1:
     dependencies:

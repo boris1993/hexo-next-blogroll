@@ -7,23 +7,29 @@
     "start": "node index.js",
     "test": "node --test",
     "build": "vite build admin --base=/admin/",
-    "vercel-build": "pnpm run build"
+    "db:migrate": "node scripts/db-migrate.js",
+    "vercel-build": "pnpm run build && node scripts/db-migrate.js --vercel",
+    "cloudflare:deploy": "pnpm run db:migrate --deploy && wrangler deploy --config cloudflare/wrangler.jsonc"
   },
   "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/server": "^14.0.0",
+    "@vercel/functions": "3.11.3",
+    "drizzle-orm": "0.45.4",
     "mysql2": "^3.15.0",
+    "otpauth": "^9.4.0",
     "pg": "^8.16.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "rsuite": "^6.0.0",
-    "@simplewebauthn/browser": "^14.0.0",
-    "@simplewebauthn/server": "^14.0.0",
-    "@noble/hashes": "2.4.0",
-    "otpauth": "^9.4.0",
-    "@vercel/functions": "3.11.3"
+    "rsuite": "^6.0.0"
   },
   "devDependencies": {
+    "@types/node": "26.6.10",
+    "drizzle-kit": "0.31.11",
+    "jsdom": "^31.0.1",
     "vite": "^8.0.0",
-    "jsdom": "^31.0.1"
+    "wrangler": "4.168.0"
   },
   "packageManager": "pnpm@12.21.0"
 }

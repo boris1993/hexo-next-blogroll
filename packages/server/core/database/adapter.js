@@ -2,12 +2,27 @@
 
 import mysql from 'mysql2/promise';
 import pg from 'pg';
+import { drizzle as mysqlDrizzle } from 'drizzle-orm/mysql2';
+import { drizzle as postgresDrizzle } from 'drizzle-orm/node-postgres';
+import * as mysqlSchema from './mysql-schema.js';
+import * as postgresSchema from './postgres-schema.js';
+
+// mysql2's text protocol interpolates string parameters using the server's
+// escaping mode. Hex encoding also works with NO_BACKSLASH_ESCAPES.
+function formatMysql(statement, params = [], timezone) {
+  const values = params.map(value => typeof value === 'string'
+    ? mysql.raw(`CONVERT(X'${Buffer.from(value).toString('hex')}' USING utf8mb4)`)
+    : value);
+  return mysql.format(statement, values, true, timezone);
+}
 
 export function openDatabase({ dialect, options }, { hyperdrive = false, onPool } = {}) {
   const isMysql = dialect === 'mysql';
+  const schema = isMysql ? mysqlSchema : postgresSchema;
   const pool = isMysql
     ? mysql.createPool({
-      ...options, timezone: 'Z', charset: 'utf8mb4', connectionLimit: 5, supportBigNumbers: true, disableEval: hyperdrive,
+      ...options, queryFormat: formatMysql, timezone: 'Z', charset: 'utf8mb4',
+      connectionLimit: 5, supportBigNumbers: true, disableEval: hyperdrive,
       ...(onPool ? { maxIdle: 4, idleTimeout: 1000 } : {}),
     })
     : new pg.Pool({
@@ -24,16 +39,7 @@ export function openDatabase({ dialect, options }, { hyperdrive = false, onPool 
     const connection = isMysql ? await pool.getConnection() : await pool.connect();
     async function query(sql, params = []) {
       if (isMysql) {
-        if (hyperdrive) {
-          // The proxy supports the text protocol. Hex literals keep arbitrary
-          // strings and bytes independent of the origin's SQL escaping mode.
-          const values = params.map(value => typeof value === 'string'
-            ? mysql.raw(`CONVERT(X'${Buffer.from(value).toString('hex')}' USING utf8mb4)`)
-            : value);
-          const [rows] = await connection.query(sql, values);
-          return rows;
-        }
-        const [rows] = params.length ? await connection.execute(sql, params) : await connection.query(sql);
+        const [rows] = params.length && !hyperdrive ? await connection.execute(sql, params) : await connection.query(sql, params);
         return rows;
       }
       // Queries use ? exclusively for bound parameters.
@@ -46,7 +52,13 @@ export function openDatabase({ dialect, options }, { hyperdrive = false, onPool 
       if (isMysql && !hyperdrive) {
         await query("SET SESSION time_zone = '+00:00', sql_mode = CONCAT_WS(',', NULLIF(@@sql_mode, ''), 'STRICT_ALL_TABLES')");
       }
-      return await work({ dialect, query });
+      // Hyperdrive's MySQL proxy only supports the text protocol, including
+      // for Drizzle APIs that normally use mysql2.execute().
+      const queryText = isMysql && hyperdrive ? connection.query.bind(connection) : null;
+      const orm = isMysql
+        ? mysqlDrizzle({ client: queryText ? { query: queryText, execute: queryText } : connection })
+        : postgresDrizzle({ client: connection });
+      return await work({ dialect, schema, orm, connection, query });
     } finally {
       connection.release();
     }
@@ -54,17 +66,8 @@ export function openDatabase({ dialect, options }, { hyperdrive = false, onPool 
   return {
     dialect,
     withConnection,
-    transaction: work => withConnection(async db => {
-      await db.query('BEGIN');
-      try {
-        const result = await work(db);
-        await db.query('COMMIT');
-        return result;
-      } catch (error) {
-        await db.query('ROLLBACK');
-        throw error;
-      }
-    }),
+    transaction: work => withConnection(db =>
+      db.orm.transaction(orm => work({ ...db, orm }))),
     query: (sql, params) => withConnection(db => db.query(sql, params)),
     close: () => pool.end(),
   };
