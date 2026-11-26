@@ -41,6 +41,17 @@ export function openDatabase({ dialect, options }) {
   return {
     dialect,
     withConnection,
+    transaction: work => withConnection(async db => {
+      await db.query('BEGIN');
+      try {
+        const result = await work(db);
+        await db.query('COMMIT');
+        return result;
+      } catch (error) {
+        await db.query('ROLLBACK');
+        throw error;
+      }
+    }),
     query: (sql, params) => withConnection(db => db.query(sql, params)),
     close: () => pool.end(),
   };

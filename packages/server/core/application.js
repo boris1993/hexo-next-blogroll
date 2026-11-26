@@ -3,14 +3,18 @@
 import { databaseConfig } from './database/config.js';
 import { openDatabase } from './database/adapter.js';
 import { migrate } from './database/migrate.js';
-import { HttpError, errorResponse } from './http.js';
+import { errorResponse } from './http.js';
 import { submit } from './public-api/submit.js';
+import { adminRoutes } from './admin/routes.js';
 import { approvedSites } from './public-api/sites.js';
 
-export async function createApplication(env, { fetch = globalThis.fetch } = {}) {
+export async function createApplication(env, dependencies = {}) {
   const database = openDatabase(databaseConfig(env));
+  const { fetch = globalThis.fetch } = dependencies;
   let list;
+  let admin;
   try {
+    admin = adminRoutes(database, env, dependencies);
     list = approvedSites(database, env);
     await migrate(database);
   } catch (error) {
@@ -33,7 +37,7 @@ export async function createApplication(env, { fetch = globalThis.fetch } = {}) 
         } else if (path === '/api/v1/sites' && request.method === 'GET') {
           response = await list(request);
         } else {
-          throw new HttpError(404, 'NOT_FOUND', 'Not found.');
+          response = await admin(request, path);
         }
       } catch (error) {
         response = errorResponse(error);

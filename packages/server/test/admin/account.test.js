@@ -1,0 +1,172 @@
+'use strict';
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomBytes } from 'node:crypto';
+import { URI } from 'otpauth';
+import { testAuthenticator } from '../../test-support/authenticator.js';
+import { freshDatabase } from '../../test-support/database.js';
+import { startServer } from '../../index.js';
+
+const origin = 'https://owner.example';
+const password = '  Initial password with spaces  ';
+const replacement = '  New owner password with spaces  ';
+const firstCookie = response => response.headers.getSetCookie()[0]?.split(';')[0];
+const username = 'Owner';
+const valid = { method: 'password', username, password };
+const admin = '/api/admin/v1';
+const settings = admin + '/settings';
+
+for (const type of ['MYSQL', 'PG']) {
+  const source = process.env[`TEST_${type}_URL`];
+  test(`${type} protects the portal, renews sessions and rotates account credentials atomically`, { skip: !source }, async t => {
+    const { env } = await freshDatabase(t, source);
+    Object.assign(env, { ADMIN_ORIGIN: origin, TOTP_ENCRYPTION_KEY: randomBytes(32).toString('base64') });
+    let now = Date.now();
+    const service = await startServer(env, {
+      now: () => now,
+      readAsset: async path => new Response(path, { headers: { 'content-type': 'text/html' } }),
+    });
+    const base = 'http://127.0.0.1:' + service.server.address().port;
+    const db = service.database;
+    const request = (method, path, body, session, from = origin) => fetch(base + path, {
+      method, redirect: 'manual', headers: { origin: from, 'content-type': 'application/json', cookie: session ?? '' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const post = (path, body, session) => request('POST', path, body, session);
+    const get = (path, session) => request('GET', path, undefined, session);
+    async function error(promise, status, code) {
+      const response = await promise;
+      const value = await response.json();
+      assert.equal(response.status, status, JSON.stringify(value));
+      assert.equal(value.error.code, code);
+    }
+    async function json(promise, status = 200) {
+      const response = await promise;
+      const value = await response.json();
+      assert.equal(response.status, status, JSON.stringify(value));
+      return value;
+    }
+    const login = (body = valid) => post('/api/v1/login', body);
+    try {
+      assert.equal((await get('/admin/login')).headers.get('location'), '/admin/register');
+      assert.equal(await (await get('/admin/register')).text(), 'index.html');
+      assert.equal(await (await get('/admin/assets/app.js')).text(), 'assets/app.js');
+      await error(get(settings), 401, 'UNAUTHENTICATED');
+      await error(request('POST', '/api/v1/register', {}, null, 'https://other.example'), 403, 'ORIGIN_DENIED');
+      await error(post('/api/v1/register', { username, password: 'short' }), 400, 'INVALID_FIELD');
+      const pair = await Promise.all([1, 2].map(() => post('/api/v1/register', { username: ' Owner ', password })));
+      assert.deepEqual(pair.map(r => r.status).sort(), [201, 404]);
+      await error(post('/api/v1/register', {}), 404, 'NOT_FOUND');
+      const [row] = await db.query('SELECT password_hash, webauthn_user_handle FROM admins');
+      assert.match(row.password_hash, /^\$argon2id\$v=19\$/);
+      assert.equal(row.webauthn_user_handle.length, 32);
+      assert.equal((await get('/admin/register')).headers.get('location'), '/admin/login');
+      assert.equal((await get('/admin')).headers.get('location'), '/admin/login');
+      assert.equal(await (await get('/admin/login')).text(), 'index.html');
+      await error(login({ ...valid, username: 'owner' }), 401, 'INVALID_CREDENTIALS');
+      await error(login({ ...valid, password: password.trim() }), 401, 'INVALID_CREDENTIALS');
+      const signed = await login();
+      const cookie = signed.headers.get('set-cookie');
+      for (const attribute of ['HttpOnly', 'Secure', 'Path=/', 'SameSite=Strict']) assert.ok(cookie.includes(attribute));
+      assert.deepEqual(await signed.json(), { username, recoveryCodeRotated: false });
+      const a = firstCookie(signed);
+      const b = firstCookie(await login());
+      assert.notEqual(a, b);
+      assert.equal((await get('/admin/login', a)).headers.get('location'), '/admin');
+      assert.equal(await (await get('/admin', a)).text(), 'index.html');
+      assert.equal(await (await get('/admin/settings', a)).text(), 'index.html');
+      const session = who => get(admin + '/session', who);
+      now += 29 * 60000;
+      assert.deepEqual(await json(session(a)), { username });
+      now += 60000;
+      await error(session(b), 401, 'UNAUTHENTICATED');
+      assert.deepEqual(await json(session(a)), { username });
+      const other = firstCookie(await login());
+      await error(request('PATCH', settings + '/password', { currentPassword: 'wrong', newPassword: replacement }, a), 401, 'INVALID_CREDENTIALS');
+      assert.equal((await request('PATCH', settings + '/password', { currentPassword: password, newPassword: replacement }, a)).status, 204);
+      await error(session(other), 401, 'UNAUTHENTICATED');
+      assert.deepEqual(await json(session(a)), { username });
+      await error(login(), 401, 'INVALID_CREDENTIALS');
+      const changed = { ...valid, password: replacement };
+      const c = firstCookie(await login(changed));
+      assert.deepEqual(await json(get(settings, a)), { username, totpEnabled: false, webhooksEnabled: false });
+      await error(get(settings + '/totp/recovery-code', a), 409, 'TOTP_DISABLED');
+      const setup = () => json(post(settings + '/totp/setup', {}, a));
+      const confirm = (flowId, totpCode, cookie = a) => post(settings + '/totp/confirm', { flowId, totpCode }, cookie);
+      const expired = await setup();
+      now += 300000;
+      await error(confirm(expired.flowId, '000000'), 400, 'INVALID_FLOW');
+      const enrolled = await setup();
+      const otp = URI.parse(enrolled.otpauthUri);
+      const code = () => otp.generate({ timestamp: now });
+      await error(confirm(enrolled.flowId, code(), c), 400, 'INVALID_FLOW');
+      await error(confirm(enrolled.flowId, 'bad'), 400, 'INVALID_TOTP');
+      const { recoveryCode } = await json(confirm(enrolled.flowId, code()));
+      assert.ok(!(await db.query('SELECT secret_encrypted FROM admin_totp'))[0].secret_encrypted.includes(Buffer.from(otp.secret.base32)));
+      await error(post(settings + '/totp/setup', {}, a), 409, 'TOTP_ALREADY_ENABLED');
+      await error(login(changed), 401, 'SECOND_FACTOR_REQUIRED');
+      await error(login({ ...changed, totpCode: code() }), 401, 'INVALID_CREDENTIALS');
+      now += 30000;
+      assert.equal((await login({ ...changed, totpCode: code() })).status, 200);
+      await error(login({ ...changed, totpCode: code() }), 401, 'INVALID_CREDENTIALS');
+      const attempts = await Promise.all([1, 2].map(() => login({ ...changed, recoveryCode })));
+      assert.deepEqual(attempts.map(r => r.status).sort(), [200, 401]);
+      assert.equal((await attempts.find(r => r.ok).json()).recoveryCodeRotated, true);
+      const recoveryPath = settings + '/totp/recovery-code';
+      const rotated = await json(get(recoveryPath, a));
+      assert.notEqual(rotated.recoveryCode, recoveryCode);
+      const renewed = await json(post(recoveryPath, {}, a));
+      assert.notEqual(renewed.recoveryCode, rotated.recoveryCode);
+      const disable = body => post(settings + '/totp/disable', body, a);
+      await error(disable({}), 400, 'INVALID_FIELD');
+      await error(disable({ totpCode: 'invalid' }), 400, 'INVALID_TOTP');
+      assert.equal((await json(get(recoveryPath, a))).recoveryCode, renewed.recoveryCode);
+      now += 30000;
+      assert.equal((await disable({ totpCode: code() })).status, 204);
+      assert.equal((await login(changed)).status, 200);
+      const options = await json(post(settings + '/passkeys/options', {}, a));
+      assert.equal(options.publicKey.user.id, row.webauthn_user_handle.toString('base64url'));
+      assert.equal(options.publicKey.authenticatorSelection.userVerification, 'required');
+      await error(post(settings + '/passkeys', { flowId: options.flowId, credential: {}, name: 'Laptop' }, c), 400, 'INVALID_FLOW');
+      await error(post(settings + '/passkeys', { flowId: options.flowId, credential: {}, name: 'Laptop' }, a), 400, 'INVALID_FLOW');
+      const authenticator = testAuthenticator(origin);
+      const register = flow => post(settings + '/passkeys', { name: 'Laptop', flowId: flow.flowId, credential: authenticator.enroll(flow.publicKey) }, a);
+      const key = await json(register(options), 201);
+      assert.deepEqual(await json(get(settings + '/passkeys', a)), [key]);
+      const duplicate = await json(post(settings + '/passkeys/options', {}, a));
+      await error(register(duplicate), 409, 'PASSKEY_EXISTS');
+      const browserOptions = await post('/api/v1/login/passkey/options', {});
+      assert.equal((await browserOptions.clone().json()).publicKey.userVerification, 'required');
+      const challenge = await browserOptions.json();
+      const bind = firstCookie(browserOptions);
+      const assertion = { method: 'passkey', flowId: challenge.flowId,
+        credential: authenticator.authenticate(challenge.publicKey, options.publicKey.user.id) };
+      await error(login(assertion), 401, 'INVALID_CREDENTIALS');
+      const passkeyLogin = await post('/api/v1/login', assertion, bind);
+      assert.equal(passkeyLogin.headers.getSetCookie().length, 2);
+      assert.deepEqual(await passkeyLogin.json(), { username, recoveryCodeRotated: false });
+      await error(post('/api/v1/login', assertion, bind), 401, 'INVALID_CREDENTIALS');
+      assert.equal(Number((await db.query('SELECT sign_count FROM passkeys'))[0].sign_count), 1);
+      assert.equal((await request('DELETE', settings + '/passkeys/' + key.id, undefined, a)).status, 204);
+      assert.deepEqual(await json(get(settings + '/passkeys', a)), []);
+      await error(request('DELETE', settings + '/passkeys/123', undefined, a), 404, 'NOT_FOUND');
+      const out = await post('/api/v1/logout', undefined, c);
+      assert.equal(out.status, 204);
+      assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
+      assert.equal((await post('/api/v1/logout', undefined, c)).status, 204);
+      await error(session(c), 401, 'UNAUTHENTICATED');
+      await db.query("INSERT INTO sites (site_name, site_description, site_url, favicon_url) VALUES ('Site','About','https://example.com','https://example.com/i')");
+      await db.query('DELETE FROM admins');
+      await error(session(a), 401, 'UNAUTHENTICATED');
+      assert.deepEqual(await db.query('SELECT admin_id FROM auth_flows'), []);
+      assert.deepEqual(await db.query('SELECT admin_id FROM admin_sessions'), []);
+      assert.equal((await db.query('SELECT id FROM sites')).length, 1);
+      assert.equal((await get('/admin/login')).headers.get('location'), '/admin/register');
+      assert.equal((await post('/api/v1/register', { username, password })).status, 201);
+      assert.ok(!(await db.query('SELECT webauthn_user_handle FROM admins'))[0].webauthn_user_handle.equals(row.webauthn_user_handle));
+    } finally {
+      await service.close();
+    }
+  });
+}

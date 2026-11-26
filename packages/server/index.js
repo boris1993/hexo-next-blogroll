@@ -3,10 +3,11 @@
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { once } from 'node:events';
+import { readAsset } from './assets.js';
 import { createApplication } from './core/application.js';
 
 export async function startServer(env = process.env, dependencies) {
-  const app = await createApplication(env, dependencies);
+  const app = await createApplication(env, { readAsset, ...dependencies });
   const server = createServer(async (incoming, outgoing) => {
     try {
       const request = new Request(new URL(incoming.url, 'http://localhost'), {

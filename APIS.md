@@ -120,6 +120,11 @@ An empty array generates zero entries at the marker.
 
 ## Admin registration and sign-in
 
+Set `ADMIN_ORIGIN` to the origin that serves the portal and its APIs, including a non-default port when applicable.
+Use HTTPS in production. Local development may use an HTTP loopback origin.
+The service uses this origin when checking admin requests and deriving the WebAuthn relying party ID.
+Use `http://localhost` with the development port to test passkeys. Passkey options return `503 PASSKEY_UNAVAILABLE` when the origin uses a literal IP address.
+
 | Method and path                      | Request                                            | Success                                                                                           |
 |--------------------------------------|----------------------------------------------------|---------------------------------------------------------------------------------------------------|
 | `POST /api/v1/register`              | `{"username":"alice","password":"<new password>"}` | `201 {"username":"alice"}`. The portal then opens login.                                          |
@@ -240,6 +245,8 @@ Dismissal preserves the changes without dispatching.
 The manual deploy button uses the same endpoint.
 
 ## Account settings
+
+Set `TOTP_ENCRYPTION_KEY` to 32 random bytes encoded in base64. Keep the same key across service instances and restarts so existing TOTP enrollments remain usable.
 
 All routes in this section are relative to `/api/admin/v1`.
 Successful WebAuthn options responses have the shape `{"flowId":"…","publicKey":{…}}`.
