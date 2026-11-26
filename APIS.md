@@ -340,7 +340,7 @@ Return all results, including on partial or total delivery failure.
 
 Per-target failure codes are `HTTP_ERROR`, `TIMEOUT` and `NETWORK_ERROR`.
 The portal shows a success toast when all targets accept the trigger.
-On partial or total failure, the toast names the failed targets and explains each failure using its code and available HTTP status.
+On partial or total failure, the toast names the failed targets and uses each result code to select a plain-language message in the admin's language. Include any available HTTP status as a supporting detail.
 Keep the retry prompt open until the admin retries or dismisses it.
 Retry by sending `{}` to `POST /deploy` again.
 Each retry calls all currently configured targets, including targets that previously succeeded.

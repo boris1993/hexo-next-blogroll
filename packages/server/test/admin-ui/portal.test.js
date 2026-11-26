@@ -712,6 +712,40 @@ const deployTargets = [
   { id: 2, name: 'Mirror', hostname: 'mirror.test' },
 ];
 
+test('deployment toast uses localized results and keeps the details needed to retry', async t => {
+  const targets = [...deployTargets, { id: 3, name: 'Backup', hostname: 'backup.test' }];
+  const state = mockDeployment(t, { enabled: true, targets, deliver: () => [200, { results: [
+    { id: 1, name: 'Pages', ok: false, httpStatus: 502, code: 'HTTP_ERROR' },
+    { id: 2, name: 'Mirror', ok: false, httpStatus: null, code: 'TIMEOUT' },
+    { id: 3, name: 'Backup', ok: false, httpStatus: null, code: 'NETWORK_ERROR' },
+  ] }] });
+  await open('/admin');
+  await click('#deploy-now');
+  for (const [language, http, timeout, connection] of [
+    ['en', 'The service did not accept the trigger (502).', /Timed out.*could not confirm/, /Connection failed/],
+    ['zh-hans', '对方服务未接受这次触发（502）。', /超时.*无法确认/, /连接失败/],
+    ['zh-hant', '對方服務未接受這次觸發（502）。', /逾時.*無法確認/, /連線失敗/],
+  ]) {
+    await change('language', language);
+    const [first, second, third] = document.querySelectorAll('#deployment-toast li');
+    assert.equal(first.textContent, 'Pages (#1) · ' + http);
+    assert.match(second.textContent, timeout);
+    assert.match(third.textContent, connection);
+    assert.equal(select('#retry-deploy').disabled, false);
+  }
+  state.deliver = null;
+  await click('#retry-deploy');
+  for (const [language, title] of [
+    ['en', 'All webhooks triggered successfully.'],
+    ['zh-hans', 'Webhook 全部触发成功'],
+    ['zh-hant', 'Webhook 全部觸發成功'],
+  ]) {
+    await change('language', language);
+    assert.equal(select('#deployment-toast h2').textContent, title);
+  }
+  assert.deepEqual(state.dispatches, [[1, 2, 3], [1, 2, 3]]);
+});
+
 test('committed publication changes offer deployment, dismissal sends nothing, and retry survives editing targets', async t => {
   const state = mockDeployment(t, { enabled: false, targets: deployTargets });
   await open('/admin');
@@ -774,7 +808,7 @@ test('a moderation change during an older delivery preserves its confirmation an
   state.deliver = null;
   await click('#retry-deploy');
   assert.ok(select('#confirm-deploy'));
-  assert.match(select('#deployment-toast').textContent, /All webhooks accepted/);
+  assert.equal(select('#deployment-toast .success').textContent, messages('en').deploySuccess);
   await click('#confirm-deploy');
   assert.equal(state.dispatches.length, 3);
   assert.equal(select('#confirm-deploy'), null);
