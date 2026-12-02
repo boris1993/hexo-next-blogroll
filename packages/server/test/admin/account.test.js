@@ -28,8 +28,8 @@ for (const type of ['MYSQL', 'PG']) {
     const base = 'http://localhost:' + service.server.address().port;
     const origin = base.replace('http:', 'https:');
     const db = service.database;
-    const request = (method, path, body, session, from = origin) => fetch(base + path, {
-      method, redirect: 'manual', headers: { origin: from, 'x-forwarded-proto': 'https', 'content-type': 'application/json', cookie: session ?? '' },
+    const request = (method, path, body, session, from = origin, headers = {}) => fetch(base + path, {
+      method, redirect: 'manual', headers: { origin: from, 'x-forwarded-proto': 'https', 'content-type': 'application/json', cookie: session ?? '', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const post = (path, body, session) => request('POST', path, body, session);
@@ -106,7 +106,7 @@ for (const type of ['MYSQL', 'PG']) {
         const body = ['POST', 'PATCH'].includes(method) ? {} : undefined;
         await error(request(method, admin + path, body, a), 404, 'NOT_FOUND');
       }
-      for (const [method, path] of [['POST', '/totp/setup'], ['DELETE', '/passkeys/1'], ['PATCH', '/webhooks/status']]) {
+      for (const [method, path] of [['POST', '/totp/setup'], ['DELETE', '/passkeys/1'], ['PATCH', '/passkeys/1'], ['PATCH', '/webhooks/status']]) {
         const body = method === 'DELETE' ? undefined : {};
         await error(request(method, admin + path, body), 401, 'UNAUTHENTICATED');
         await error(request(method, admin + path, body, a, 'https://other.example'), 403, 'ORIGIN_DENIED');
@@ -154,12 +154,24 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal(options.publicKey.authenticatorSelection.userVerification, 'required');
       await error(post(admin + '/passkeys', { flowId: options.flowId, credential: {}, name: 'Laptop' }, c), 400, 'INVALID_FLOW');
       await error(post(admin + '/passkeys', { flowId: options.flowId, credential: {}, name: 'Laptop' }, a), 400, 'INVALID_FLOW');
-      const authenticator = testAuthenticator(origin);
-      const register = flow => post(admin + '/passkeys', { name: 'Laptop', flowId: flow.flowId, credential: authenticator.enroll(flow.publicKey) }, a);
+      const authenticator = testAuthenticator(origin, 'bada5566-a7aa-401f-bd96-45619a55120d');
+      const register = (flow, extra = {}) => post(admin + '/passkeys', { flowId: flow.flowId, credential: authenticator.enroll(flow.publicKey), ...extra }, a);
+      await error(register(options, { locale: 'unsupported' }), 400, 'INVALID_FIELD');
+      await error(register(options, { name: '   ' }), 400, 'INVALID_FIELD');
       const key = await json(register(options), 201);
+      assert.equal(key.name, '1Password');
       assert.deepEqual(await json(get(admin + '/passkeys', a)), [key]);
       const duplicate = await json(post(admin + '/passkeys/options', {}, a));
       await error(register(duplicate), 409, 'PASSKEY_EXISTS');
+      const keyPath = admin + '/passkeys/' + key.id;
+      await error(request('PATCH', keyPath, { name: '  ' }, a), 400, 'INVALID_FIELD');
+      await error(request('PATCH', admin + '/passkeys/2147483648', { name: 'Name' }, a), 404, 'NOT_FOUND');
+      await error(request('PATCH', admin + '/passkeys/98765', { name: 'Missing' }, a), 404, 'NOT_FOUND');
+      const renamed = { id: key.id, name: '我的电脑' };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        assert.deepEqual(await json(request('PATCH', keyPath, { name: '  我的电脑 ' }, a)), renamed);
+      }
+      assert.deepEqual(await json(get(admin + '/passkeys', a)), [renamed]);
       const browserOptions = await post('/api/v1/login/passkey/options', {});
       assert.equal((await browserOptions.clone().json()).publicKey.userVerification, 'required');
       const challenge = await browserOptions.json();
@@ -175,6 +187,15 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal((await request('DELETE', admin + '/passkeys/' + key.id, undefined, a)).status, 204);
       assert.deepEqual(await json(get(admin + '/passkeys', a)), []);
       await error(request('DELETE', admin + '/passkeys/123', undefined, a), 404, 'NOT_FOUND');
+      const manual = await json(post(admin + '/passkeys/options', {}, a));
+      assert.equal((await json(register(manual, { name: ' Laptop ' }), 201)).name, 'Laptop');
+      const anonymous = testAuthenticator(origin);
+      const unnamed = await json(post(admin + '/passkeys/options', {}, a));
+      const browserKey = await json(request('POST', admin + '/passkeys', {
+        flowId: unnamed.flowId, credential: anonymous.enroll(unnamed.publicKey), locale: 'zh-hant',
+      }, a, origin, { 'sec-ch-ua': '"Microsoft Edge";v="130"', 'user-agent': 'Mozilla/5.0 Firefox/132.0' }), 201);
+      assert.equal(browserKey.name, '透過 Edge 新增');
+      assert.deepEqual((await json(get(admin + '/passkeys', a))).map(passkey => passkey.name), ['Laptop', '透過 Edge 新增']);
       const out = await post('/api/v1/logout', undefined, c);
       assert.equal(out.status, 204);
       assert.match(out.headers.get('set-cookie'), /Max-Age=0/);

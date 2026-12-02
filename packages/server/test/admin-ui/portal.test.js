@@ -62,7 +62,8 @@ before(async () => {
     replace(url) { navigated = url; },
   };
   // jsdom implements the DOM used by React but delegates page navigation to the test.
-  globalThis.window = new Proxy(window, { get(target, key) {
+  globalThis.window = new Proxy(window, { get(target, key, proxy) {
+    if (key === 'window') return proxy;
     if (key === 'location') return location;
     if (['addEventListener', 'removeEventListener', 'dispatchEvent'].includes(key)) return target[key].bind(target);
     return target[key];
@@ -366,30 +367,28 @@ for (const first of ['authenticator', 'passkeys']) {
     assert.ok(select('#webhook-form'));
     assert.equal(select('#webhooks-enabled').checked, false);
     const passwordForm = select('#password-form');
-    const passkeyForm = select('#passkey-form');
+    const addPasskey = select('#add-passkey');
     assert.equal(passwordForm.querySelector('button[type=submit]').disabled, false);
     assert.equal(passwordForm.closest('section').querySelector('.rs-placeholder-paragraph'), null);
-    assert.ok(passkeyForm.querySelector('button[type=submit]').disabled);
+    assert.ok(addPasskey.disabled);
     const passwords = { currentPassword: 'old password value', newPassword: 'new password value' };
     await submit('#password-form', passwords);
     assert.deepEqual(calls.at(-1), { path: settings + '/password', method: 'PATCH', body: passwords });
     passwordForm.elements.currentPassword.value = 'password draft';
-    passkeyForm.elements.name.value = 'Passkey draft';
 
     await act(first === 'authenticator' ? finishStatus : finishPasskeys);
     assert.equal(placeholders().length, 1);
     assert.equal(passwordForm.querySelector('button[type=submit]').disabled, false);
-    assert.equal(passkeyForm.querySelector('button[type=submit]').disabled, first !== 'passkeys');
+    assert.equal(addPasskey.disabled, first !== 'passkeys');
 
     await act(first === 'authenticator' ? finishPasskeys : finishStatus);
     assert.equal(placeholders().length, 0);
     assert.notEqual(passwordForm.elements.username.value, 'owner');
     await act(() => identity.resolve([200, { username: 'owner' }]));
     assert.equal(select('#password-form'), passwordForm);
-    assert.equal(select('#passkey-form'), passkeyForm);
+    assert.equal(select('#add-passkey'), addPasskey);
     assert.equal(passwordForm.elements.currentPassword.value, 'password draft');
     assert.equal(passwordForm.elements.username.value, 'owner');
-    assert.equal(passkeyForm.elements.name.value, 'Passkey draft');
     assert.ok(select('#setup-totp'));
     assert.match(select('.passkeys').textContent, /Laptop/);
     assert.ok(calls.every(call => call.path !== settings));
@@ -413,7 +412,7 @@ test('retrying a failed Passkey list preserves the recovery code shown after log
   assert.deepEqual(calls.at(-1), { path: passkeys, method: 'GET', body: undefined });
   assert.equal(calls.filter(call => call.path === totp).length, 1);
   assert.equal(calls.filter(call => call.path === totp + '/recovery-code').length, 1);
-  assert.ok(select('#passkey-form'));
+  assert.ok(select('#add-passkey'));
   assert.equal(select('#recovery-code').value, 'replacement');
   assert.equal(select('#recovery-rotated').textContent, messages('en').rotated);
   assert.equal(select('#recovery-hint').textContent, messages('en').recoveryHint);
@@ -436,7 +435,7 @@ test('authenticator status and the replacement recovery code can be retried inde
   assert.equal(select('#authenticator [role=alert]').textContent, messages('en').requestError);
   assert.equal(recoveryAttempts, 0);
   assert.equal(select('#password-form [name=username]').value, 'owner');
-  assert.equal(select('#passkey-form [type=submit]').disabled, false);
+  assert.equal(select('#add-passkey').disabled, false);
   assert.equal(select('#webhook-form [type=submit]').disabled, false);
 
   await click('#authenticator button');
@@ -519,7 +518,7 @@ test('settings update the password, enroll an authenticator, replace the code an
   assert.ok(select('#setup-totp'));
 });
 
-test('passkey creation and assertion send their serialized browser credentials, and removal updates the list', async t => {
+test('Passkey creation sends the selected language and the serialized credential and lists the generated name', async t => {
   const bytes = Uint8Array.of(1).buffer;
   const credential = {
     id: 'AQ', rawId: bytes, type: 'public-key', getClientExtensionResults: () => ({}),
@@ -536,15 +535,19 @@ test('passkey creation and assertion send their serialized browser credentials, 
     if (path === passkeys + '/options' || path === '/api/v1/login/passkey/options') {
       return [200, { flowId: 'key-flow', publicKey: { challenge: 'AQ', user: { id: 'AQ' } } }];
     }
-    if (path === passkeys && method === 'POST') return [201, { id: 1, name: 'Laptop' }];
+    if (path === passkeys && method === 'POST') return [201, { id: 1, name: 'Safari 通行密鑰' }];
     if (path.endsWith('/login')) return [200, { username: 'owner' }];
     return [204];
   });
   await open('/admin/settings');
-  await submit('#passkey-form', { name: 'Laptop' });
-  assert.equal(calls.at(-1).body.credential.response.attestationObject, 'AQ');
-  assert.equal(calls.at(-1).body.name, 'Laptop');
-  await click('[aria-label="Remove Laptop"]');
+  await chooseLanguage('zh-hant');
+  assert.equal(select('#add-passkey').parentElement.querySelector('input'), null);
+  await click('#add-passkey');
+  const { credential: registered, ...registration } = calls.at(-1).body;
+  assert.equal(registered.response.attestationObject, 'AQ');
+  assert.deepEqual(registration, { locale: 'zh-hant', flowId: 'key-flow' });
+  assert.equal(select('.passkeys .settings-item-name').textContent, 'Safari 通行密鑰');
+  await click('[aria-label="移除 Safari 通行密鑰"]');
   assert.deepEqual(calls.at(-1), { path: passkeys + '/1', method: 'DELETE', body: undefined });
   assert.equal(select('.passkeys'), null);
   await click('#logout');
@@ -552,9 +555,61 @@ test('passkey creation and assertion send their serialized browser credentials, 
   assert.equal(navigated, '/admin/login');
   await open('/admin/login');
   await click('#passkey-login');
-  assert.equal(calls.at(-1).body.method, 'passkey');
-  assert.equal(calls.at(-1).body.credential.response.signature, 'AQ');
+  const { credential: asserted, ...authentication } = calls.at(-1).body;
+  assert.deepEqual(authentication, { method: 'passkey', flowId: 'key-flow' });
+  assert.equal(asserted.response.signature, 'AQ');
   assert.equal(navigated, '/admin');
+});
+
+test('Passkey rename validates the name, keeps failed changes editable, and updates only the saved row', async t => {
+  const write = Promise.withResolvers();
+  let attempts = 0;
+  mockApi(t, (path, method) => {
+    if (path === passkeys) return [200, [{ id: 7, name: 'Laptop' }, { id: 8, name: 'Phone' }]];
+    if (path === passkeys + '/7' && method === 'PATCH') return attempts++ ? [200, { id: 7, name: 'Work laptop' }] : write.promise;
+    return settingsResponses[path];
+  });
+  await open('/admin/settings');
+  const rename = '[aria-label="Rename Laptop"]';
+  const remove = '[aria-label="Remove Laptop"]';
+  assert.equal(select(rename).nextElementSibling, select(remove));
+  assert.equal(select(rename).dataset.appearance, 'subtle');
+  assert.equal(select(rename).dataset.color, undefined);
+  assert.equal(select(remove).dataset.appearance, 'ghost');
+  assert.equal(select(remove).dataset.color, 'red');
+
+  const form = '#rename-passkey-form';
+  const input = '#passkey-name';
+  await click(rename);
+  const dialog = select('[role=dialog]');
+  assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, messages('en').renamePasskey);
+  assert.equal(select(input).labels[0].textContent, messages('en').passkeyName);
+  assert.equal(select(input).value, 'Laptop');
+  select(input).value = 'Unsaved name';
+  await click(form + ' [type=button]');
+  assert.equal(select(form), null);
+  assert.equal(select('.passkeys .settings-item-name').textContent, 'Laptop');
+
+  await click(rename);
+  assert.equal(select(input).value, 'Laptop');
+  select(input).value = '   ';
+  await click(form + ' [type=submit]');
+  assert.equal(attempts, 0);
+  assert.equal(select(form + ' [role=alert]').textContent, messages('en').INVALID_FIELD);
+  await submit(form, { name: '  Work laptop  ' });
+  const expected = { path: passkeys + '/7', method: 'PATCH', body: { name: 'Work laptop' } };
+  assert.deepEqual(calls.at(-1), expected);
+  assert.equal(select(form + ' [type=submit]').disabled, true);
+  assert.equal(select('.passkeys .settings-item-name').textContent, 'Laptop');
+  await act(async () => { write.reject(new Error('offline')); });
+  assert.equal(select(form + ' [role=alert]').textContent, messages('en').requestError);
+  assert.equal(select(input).value, '  Work laptop  ');
+
+  await click(form + ' [type=submit]');
+  assert.deepEqual(calls.at(-1), expected);
+  assert.equal(select(form), null);
+  const names = [...document.querySelectorAll('.passkeys .settings-item-name')].map(item => item.textContent);
+  assert.deepEqual(names, ['Work laptop', 'Phone']);
 });
 
 test('a revoked session returns to login and an unavailable passkey leaves password sign-in usable', async t => {
@@ -951,7 +1006,7 @@ test('a slow or failed Webhook list loads and retries independently of its switc
   assert.ok(select(placeholder));
   assert.ok(select('#webhooks-enabled').checked);
   assert.ok(select('#password-form'));
-  assert.ok(select('#passkey-form'));
+  assert.ok(select('#add-passkey'));
   const form = select('#webhook-form');
   assert.ok(form.querySelector('button[type=submit]').disabled);
   form.elements.name.value = 'Webhook draft';

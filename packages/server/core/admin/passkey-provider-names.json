@@ -1,0 +1,61 @@
+{
+  "08987058-cadc-4b81-b6e1-30de50dcbe96": {
+    "en-US": "Windows Hello Hardware Authenticator"
+  },
+  "0ea242b4-43c4-4a1b-8b17-dd6d0b6baec6": {
+    "en-US": "Keeper Password Manager",
+    "zh-CN": "Keeper 密码管理程序",
+    "zh-TW": "Keeper 密碼管理員"
+  },
+  "1ac71f64-468d-4fe0-bef1-0e5f2f551f18": {
+    "en-US": "YubiKey 5 Series with NFC (Enterprise Profile)"
+  },
+  "2fc0579f-8113-47ea-b116-bb5a8db9202a": {
+    "en-US": "YubiKey 5 Series with NFC"
+  },
+  "50726f74-6f6e-5061-7373-50726f746f6e": {
+    "en-US": "Proton Pass"
+  },
+  "531126d6-e717-415c-9320-3d9aa6981239": {
+    "en-US": "Dashlane"
+  },
+  "53414d53-554e-4700-0000-000000000000": {
+    "en-US": "Samsung Pass"
+  },
+  "6028b017-b1d4-4c02-b4b3-afcdafc96bb2": {
+    "en-US": "Windows Hello Software Authenticator"
+  },
+  "6ab56fad-881f-4a43-acb2-0be065924522": {
+    "en-US": "YubiKey 5 Series with NFC (Enterprise Profile)"
+  },
+  "9ddd1817-af5a-4672-a2b9-3e3dd95000a9": {
+    "en-US": "Windows Hello VBS Hardware Authenticator"
+  },
+  "a25342c0-3cdc-4414-8e46-f4807fca511c": {
+    "en-US": "YubiKey 5 Series with NFC"
+  },
+  "b84e4048-15dc-4dd0-8640-f4f60813c8af": {
+    "en-US": "NordPass"
+  },
+  "bada5566-a7aa-401f-bd96-45619a55120d": {
+    "en-US": "1Password"
+  },
+  "d548826e-79b4-db40-a3d8-11116f7e8349": {
+    "en-US": "Bitwarden"
+  },
+  "d7781e5d-e353-46aa-afe2-3ca49f13332a": {
+    "en-US": "YubiKey 5 Series with NFC"
+  },
+  "dd4ec289-e01d-41c9-bb89-70fa845d4bf2": {
+    "en-US": "iCloud Keychain (Managed)"
+  },
+  "ea9b8d66-4d01-1d21-3ce4-b6b48cb575d4": {
+    "en-US": "Google Password Manager"
+  },
+  "fa2b99dc-9e39-4257-8f92-4a30d23c4118": {
+    "en-US": "YubiKey 5 Series with NFC"
+  },
+  "fbfc3007-154e-4ecc-8c0b-6e020557d7bd": {
+    "en-US": "iCloud Keychain"
+  }
+}

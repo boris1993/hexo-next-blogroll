@@ -294,10 +294,16 @@ Verify the challenge, expected origin, RP ID, user verification and credential o
 | --- | --- | --- |
 | `GET /passkeys` | No body | `200` with an array of `{"id":3,"name":"Laptop"}` objects. |
 | `POST /passkeys/options` | `{}` | `200` with `flowId` and WebAuthn `publicKey` creation options. |
-| `POST /passkeys` | `flowId`, nonempty `name`, `credential` from `navigator.credentials.create` in registration JSON form | `201 {"id":3,"name":"Laptop"}` |
+| `POST /passkeys` | `flowId`, `credential` from `navigator.credentials.create` in registration JSON form, optional `name` and `locale` | `201 {"id":3,"name":"1Password"}` |
+| `PATCH /passkeys/{ID}` | `{"name":"Laptop"}` | `200 {"id":3,"name":"Laptop"}` |
 | `DELETE /passkeys/{ID}` | No body | `204` |
 
 A duplicate passkey returns `409 PASSKEY_EXISTS`.
+A rename of a missing passkey returns `404`.
+A supplied name is trimmed and must contain 1 to 32768 Unicode code points.
+When registration omits the name, use the registration AAGUID's display name from the bundled catalog, a label identifying the browser used to add it, or a generic passkey label, in that order.
+The optional locale controls generated names and accepts `en`, `zh-hans`, or `zh-hant`. The default is `en`.
+The AAGUID and browser information serve only to generate the display name.
 
 ## Deployment webhooks
 

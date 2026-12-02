@@ -29,20 +29,24 @@ export const passkeys = '/api/admin/v1/passkeys';
 export const webhooks = '/api/admin/v1/webhooks';
 export const webhookStatus = webhooks + '/status';
 
-export async function passkey(name) {
-  const registering = name !== undefined;
-  const path = registering ? passkeys : '/api/v1/login/passkey';
+async function passkeyCredential(path, prompt) {
   const { flowId, publicKey } = await request(path + '/options', 'POST', {});
-  let credential;
   try {
-    const prompt = registering ? startRegistration : startAuthentication;
-    credential = await prompt({ optionsJSON: publicKey });
+    const credential = await prompt({ optionsJSON: publicKey });
+    return { flowId, credential };
   } catch (cause) {
     throw Object.assign(new Error('Passkey operation failed', { cause }), { code: 'passkeyError' });
   }
-  return registering
-    ? request(path, 'POST', { flowId, name, credential })
-    : request('/api/v1/login', 'POST', { method: 'passkey', flowId, credential });
+}
+
+export async function registerPasskey(locale) {
+  const credential = await passkeyCredential(passkeys, startRegistration);
+  return request(passkeys, 'POST', { ...credential, locale });
+}
+
+export async function passkey() {
+  const credential = await passkeyCredential('/api/v1/login/passkey', startAuthentication);
+  return request('/api/v1/login', 'POST', { ...credential, method: 'passkey' });
 }
 
 export function moderate(operation, ids, bulk) {

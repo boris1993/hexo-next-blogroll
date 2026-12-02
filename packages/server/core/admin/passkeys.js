@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { isIP } from 'node:net';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { noContent, HttpError } from '../http.js';
+import { passkeyName } from './passkey-name.js';
 import { newFlow, boundFlow } from './flows.js';
 import { decodeId, digest, opaque, cookie, cookieToken, invalidFlow, invalidCredentials, notFound, textField } from './security.js';
 
@@ -34,14 +35,16 @@ export async function passkeyOptions(ctx, enrollment) {
 
 async function registerPasskey(ctx, body) {
   const { orm, schema: { passkeys, authFlows }, session, now, origin } = ctx;
-  const name = textField(body, 'name', 1, 32768, true);
+  const customName = body.name === undefined ? undefined : textField(body, 'name', 1, 32768, true);
   const flow = await boundFlow(ctx, 'passkey_register', body.flowId, session, null, now);
   const verification = await verifyRegistrationResponse({
     response: body.credential, expectedChallenge: flow.challenge.toString('base64url'),
     expectedOrigin: origin, expectedRPID: new URL(origin).hostname, requireUserVerification: true,
   }).catch(() => null);
   if (!verification?.verified) throw invalidFlow();
-  const { credential, userVerified, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+  const { aaguid, credential, userVerified, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+  const suggestedName = passkeyName(aaguid, ctx.request.headers, body.locale);
+  const name = customName ?? suggestedName;
   const id = decodeId(credential.id, 0);
   if (!id || id.length > 1023) throw invalidFlow();
   try {
@@ -96,11 +99,16 @@ export async function passkeySettings(ctx, route, body) {
   }
   if (route === 'POST /passkeys/options') return passkeyOptions(ctx, true);
   if (route === 'POST /passkeys') return registerPasskey(ctx, body);
-  if (/^DELETE \/passkeys\/[1-9]\d*$/.test(route)) {
+  if (/^(?:PATCH|DELETE) \/passkeys\/[1-9]\d*$/.test(route)) {
     const id = Number(route.split('/').at(-1));
     if (!Number.isSafeInteger(id) || id > 2147483647) throw notFound();
-    const [key] = await orm.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, id));
+    const [key] = await orm.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, id)).for('update');
     if (!key) throw notFound();
+    if (ctx.request.method === 'PATCH') {
+      const name = textField(body, 'name', 1, 32768, true);
+      await orm.update(passkeys).set({ name }).where(eq(passkeys.id, id));
+      return Response.json({ id, name });
+    }
     await orm.delete(passkeys).where(eq(passkeys.id, id));
     return noContent();
   }
