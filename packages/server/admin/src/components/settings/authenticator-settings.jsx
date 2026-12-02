@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useTranslation } from 'react-i18next';
-import { Button, HStack, Panel, Tag, VStack } from 'rsuite';
+import { Button, HStack, Input, InputGroup, Panel, Tag, VStack } from 'rsuite';
 import { request, totp } from '../../api/client.js';
 import { Feedback, onForm, Submit, TotpField } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
@@ -21,10 +21,14 @@ export function AuthenticatorSettings() {
   const [updatedEnabled, setEnabled] = useState(null);
   const [flow, setFlow] = useState(null);
   const [updatedCode, setCode] = useState();
+  const [codeVisible, setCodeVisible] = useState(false);
+  const [readingCode, setReadingCode] = useState(false);
   const [disabling, setDisabling] = useState(false);
   const enabled = updatedEnabled ?? status.data?.totpEnabled;
   const showReplacement = enabled === true && updatedEnabled === null && window.location.hash === '#replacement-code';
   const recovery = useSettingsRequest(loadReplacement, showReplacement);
+  const needsReplacement = showReplacement && !recovery.data;
+  const codeLoading = readingCode || (needsReplacement && !recovery.error);
   const replacement = showReplacement && recovery.data?.recoveryCode;
   const code = updatedCode === undefined ? replacement : updatedCode;
 
@@ -32,15 +36,26 @@ export function AuthenticatorSettings() {
     if (replacement) document.getElementById('replacement-code')?.scrollIntoView();
   }, [replacement]);
 
-  async function readCode(method) {
-    const result = await request(recoveryPath, method, method === 'POST' ? {} : undefined);
-    setCode(result.recoveryCode);
+  async function toggleCode() {
+    if (codeVisible || code) {
+      setCodeVisible(!codeVisible);
+      return;
+    }
+    setReadingCode(true);
+    try {
+      await action.run(async () => {
+        setCode((await request(recoveryPath)).recoveryCode);
+        setCodeVisible(true);
+      });
+    } finally {
+      setReadingCode(false);
+    }
   }
 
   return <Panel as="section" bordered id="authenticator">
     <HStack justify="space-between" wrap mb="0.75rem">
       <h2>{t('authenticator')}</h2>
-      {status.data && <Tag>{enabled ? t('enabled') : t('disabled')}</Tag>}
+      {status.data && <Tag color={enabled ? 'green' : undefined}>{enabled ? t('enabled') : t('disabled')}</Tag>}
     </HStack>
     {status.error ? <SettingsLoadError {...status} /> : !status.data && <SettingsPlaceholder />}
     {status.data && !enabled && !flow && <Button id="setup-totp" disabled={action.busy} onClick={() => action.run(async () => {
@@ -65,28 +80,39 @@ export function AuthenticatorSettings() {
     </form>}
     {enabled && <>
       <VStack id="replacement-code" className="recovery" mb="1rem">
-        <h3>{t('recoveryCode')}</h3>
-        <>{code && <>
-          <p>{replacement ? t('rotated') : t('recoveryHint')}</p>
-          <output aria-label={t('recoveryCode')} id="recovery-code" className="secret">{code}</output>
-        </>}</>
-        {showReplacement && !recovery.data
-          ? (recovery.error ? <SettingsLoadError {...recovery} /> : <SettingsPlaceholder rows={1} />)
-          : <Button id="recovery-action" disabled={action.busy}
-            onClick={() => action.run(() => readCode(code ? 'POST' : 'GET'))}>{code ? t('replaceCode') : t('viewCode')}</Button>}
+        <p id="recovery-hint">{t('recoveryHint')}</p>
+        <>{replacement && updatedCode === undefined && <p id="recovery-rotated">{t('rotated')}</p>}</>
+        <InputGroup>
+          <Input id="recovery-code" type={codeVisible ? 'text' : 'password'} value={code || ''}
+            placeholder={code ? undefined : '••••••••'} aria-label={t('recoveryCode')}
+            aria-describedby="recovery-hint" autoComplete="off" readOnly />
+          <InputGroup.Button id="toggle-recovery-code" type="button" disabled={action.busy || needsReplacement}
+            loading={codeLoading} aria-busy={codeLoading} aria-controls="recovery-code" onClick={toggleCode}>
+            {t(codeVisible ? 'hideCode' : 'viewCode')}
+          </InputGroup.Button>
+        </InputGroup>
+        {needsReplacement && recovery.error && <SettingsLoadError {...recovery} />}
       </VStack>
-      {disabling
-        ? <form id="disable-totp" method="post" onSubmit={onForm(({ totpCode }) => action.run(async () => {
+      {disabling &&
+        <form id="disable-totp" method="post" onSubmit={onForm(({ totpCode }) => action.run(async () => {
           await request(totp + '/disable', 'POST', { totpCode });
           setEnabled(false);
           setDisabling(false);
           setCode(null);
+          setCodeVisible(false);
         }))}>
           <TotpField autoFocus />
           <HStack wrap><Submit busy={action.busy}>{t('disable')}</Submit>
             <Button appearance="subtle" disabled={action.busy} onClick={() => setDisabling(false)}>{t('cancel')}</Button></HStack>
-        </form>
-        : <Button id="begin-disable-totp" disabled={action.busy} onClick={() => setDisabling(true)}>{t('disable')}</Button>}
+        </form>}
+      <HStack wrap>
+        <Button id="begin-disable-totp" color="red" appearance="ghost" disabled={action.busy || disabling}
+          onClick={() => setDisabling(true)}>{t('disable')}</Button>
+        <Button id="replace-recovery-code" color="red" appearance="ghost"
+          disabled={action.busy || disabling || needsReplacement} onClick={() => action.run(async () => {
+            setCode((await request(recoveryPath, 'POST', {})).recoveryCode);
+          })}>{t('replaceCode')}</Button>
+      </HStack>
     </>}
     <Feedback message={action.message} />
   </Panel>;

@@ -75,6 +75,7 @@
   "recoveryHint": "Save this code somewhere safe. Use it to sign in if you lose access to your authenticator.",
   "rotated": "Your recovery code has been replaced. Save the new code below.",
   "viewCode": "Show recovery code",
+  "hideCode": "Hide recovery code",
   "replaceCode": "Replace recovery code",
   "passkeys": "Passkeys",
   "noPasskeys": "No passkeys registered.",

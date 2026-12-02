@@ -30,6 +30,7 @@ html { scrollbar-gutter: stable; }
   overflow-wrap: anywhere;
   user-select: all;
 }
+#recovery-code:focus { caret-color: transparent; }
 .settings-item-name { min-width: 0; overflow-wrap: anywhere; }
 .site-filters > label { flex: 1 1 16rem; }
 .bulk-toolbar { border-block: 1px solid var(--rs-divider-border); }

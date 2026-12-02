@@ -75,6 +75,7 @@
   "recoveryHint": "請妥善保存此復原碼。無法使用驗證器時，可以用它登入。",
   "rotated": "復原碼已更換，請儲存下方的新復原碼。",
   "viewCode": "顯示復原碼",
+  "hideCode": "隱藏復原碼",
   "replaceCode": "更換復原碼",
   "passkeys": "通行密鑰",
   "noPasskeys": "尚未註冊通行密鑰。",

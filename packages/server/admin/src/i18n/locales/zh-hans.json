@@ -75,6 +75,7 @@
   "recoveryHint": "请妥善保存此恢复码。无法使用身份验证器时，可以用它登录。",
   "rotated": "恢复码已更换，请保存下方的新恢复码。",
   "viewCode": "查看恢复码",
+  "hideCode": "隐藏恢复码",
   "replaceCode": "更换恢复码",
   "passkeys": "通行密钥",
   "noPasskeys": "尚未注册通行密钥。",

@@ -405,7 +405,8 @@ test('retrying a failed Passkey list preserves the recovery code shown after log
     return settingsResponses[path];
   });
   await open('/admin/settings#replacement-code');
-  assert.equal(select('#recovery-code').textContent, 'replacement');
+  assert.equal(select('#recovery-code').value, 'replacement');
+  assert.equal(select('#recovery-code').type, 'password');
   assert.equal(select('[role=alert]').textContent, messages('en').requestError);
   const retry = [...document.querySelectorAll('main button')].find(button => button.textContent === messages('en').retry);
   await act(() => retry.click());
@@ -413,8 +414,9 @@ test('retrying a failed Passkey list preserves the recovery code shown after log
   assert.equal(calls.filter(call => call.path === totp).length, 1);
   assert.equal(calls.filter(call => call.path === totp + '/recovery-code').length, 1);
   assert.ok(select('#passkey-form'));
-  assert.equal(select('#recovery-code').textContent, 'replacement');
-  assert.equal(select('.recovery p').textContent, messages('en').rotated);
+  assert.equal(select('#recovery-code').value, 'replacement');
+  assert.equal(select('#recovery-rotated').textContent, messages('en').rotated);
+  assert.equal(select('#recovery-hint').textContent, messages('en').recoveryHint);
 });
 
 test('authenticator status and the replacement recovery code can be retried independently', async t => {
@@ -439,15 +441,23 @@ test('authenticator status and the replacement recovery code can be retried inde
 
   await click('#authenticator button');
   assert.deepEqual(calls.slice(-2).map(call => call.path), [totp, recoveryPath]);
-  assert.equal(select('#replacement-code [role=status]').textContent, messages('en').loading);
+  const field = select('#recovery-code');
+  const toggle = select('#toggle-recovery-code');
+  assert.equal(field.type, 'password');
+  assert.equal(toggle.disabled, true);
+  assert.equal(toggle.dataset.loading, 'true');
+  assert.equal(select('#recovery-hint').textContent, messages('en').recoveryHint);
   assert.equal(select('#begin-disable-totp').disabled, false);
   await act(() => replacement.reject(new Error('offline')));
   assert.equal(select('#replacement-code [role=alert]').textContent, messages('en').requestError);
-  await click('#replacement-code button');
+  assert.equal(toggle.dataset.loading, 'false');
+  await click('#replacement-code button:not(#toggle-recovery-code)');
   assert.deepEqual(calls.at(-1), { path: recoveryPath, method: 'GET', body: undefined });
   assert.equal(statusAttempts, 2);
-  assert.equal(select('#recovery-code').textContent, 'replacement');
-  assert.equal(select('.recovery p').textContent, messages('en').rotated);
+  assert.equal(select('#recovery-code'), field);
+  assert.equal(toggle.disabled, false);
+  assert.equal(select('#recovery-code').value, 'replacement');
+  assert.equal(select('#recovery-rotated').textContent, messages('en').rotated);
 });
 
 test('settings update the password, enroll an authenticator, replace the code and require a fresh code for removal', async t => {
@@ -486,16 +496,26 @@ test('settings update the password, enroll an authenticator, replace the code an
   await submit('#confirm-totp', { totpCode: '000001' });
   assert.deepEqual(calls.at(-1).body, { flowId: 'flow-1', totpCode: '000001' });
   assert.equal(select(qrCode), null);
-  assert.equal(select('#recovery-code').textContent, 'first');
-  await click('#recovery-action');
-  assert.equal(select('#recovery-code').textContent, 'second');
+  assert.equal(select('#authenticator .rs-tag').dataset.color, 'green');
+  assert.equal(select('#recovery-code').value, 'first');
+  assert.equal(select('#recovery-code').type, 'password');
+  for (const selector of ['#begin-disable-totp', '#replace-recovery-code']) {
+    assert.equal(select(selector).dataset.color, 'red');
+    assert.equal(select(selector).dataset.appearance, 'ghost');
+  }
+  await click('#replace-recovery-code');
+  assert.deepEqual(calls.at(-1), { path: totp + '/recovery-code', method: 'POST', body: {} });
+  assert.equal(select('#recovery-code').value, 'second');
+  assert.equal(select('#recovery-code').type, 'password');
   await click('#begin-disable-totp');
   assert.equal(select('#disable-totp').checkValidity(), false);
   await submit('#disable-totp', { totpCode: '000000' });
-  assert.equal(select('#recovery-code').textContent, 'second');
+  assert.equal(select('#recovery-code').value, 'second');
   assert.equal(select('[role=alert]').textContent, messages('en').INVALID_TOTP);
   await submit('#disable-totp', { totpCode: '012345' });
   assert.equal(select('#recovery-code'), null);
+  assert.equal(select('#recovery-hint'), null);
+  assert.equal(select('#authenticator .rs-tag').dataset.color, undefined);
   assert.ok(select('#setup-totp'));
 });
 
@@ -550,22 +570,48 @@ test('a revoked session returns to login and an unavailable passkey leaves passw
 });
 
 test('existing TOTP enrollment reveals its recovery code only when requested', async t => {
+  const currentCode = Promise.withResolvers();
   mockApi(t, path => {
     if (path === totp) return [200, { totpEnabled: true }];
-    if (path === totp + '/recovery-code') return [200, { recoveryCode: 'current-code' }];
+    if (path === totp + '/recovery-code') return currentCode.promise;
     return settingsResponses[path];
   });
   await open('/admin/settings');
-  assert.equal(select('#recovery-code'), null);
-  select('#recovery-action').focus();
-  await click('#recovery-action');
-  assert.equal(calls.at(-1).method, 'GET');
-  assert.equal(select('#recovery-code').textContent, 'current-code');
-  assert.equal(document.activeElement.id, 'recovery-action');
+  assert.equal(select('#authenticator h3'), null);
+  assert.equal(select('#recovery-hint').textContent, messages('en').recoveryHint);
+  assert.equal(select('#recovery-code').type, 'password');
+  assert.equal(select('#recovery-code').value, '');
+  assert.equal(select('#recovery-code').readOnly, true);
+  assert.equal(select('#recovery-code').nextElementSibling.id, 'toggle-recovery-code');
+  assert.ok(!calls.some(call => call.path === totp + '/recovery-code'));
+  const field = select('#recovery-code');
+  const toggle = select('#toggle-recovery-code');
+  toggle.focus();
+  await click('#toggle-recovery-code');
+  assert.deepEqual(calls.at(-1), { path: totp + '/recovery-code', method: 'GET', body: undefined });
+  assert.equal(select('#recovery-code'), field);
+  assert.equal(field.type, 'password');
+  assert.equal(toggle.disabled, true);
+  assert.equal(toggle.dataset.loading, 'true');
+  await act(() => currentCode.resolve([200, { recoveryCode: 'current-code' }]));
+  assert.equal(toggle.disabled, false);
+  assert.equal(toggle.dataset.loading, 'false');
+  assert.equal(select('#recovery-code').value, 'current-code');
+  assert.equal(select('#recovery-code').type, 'text');
+  assert.equal(select('#toggle-recovery-code').textContent, messages('en').hideCode);
+  assert.equal(document.activeElement.id, 'toggle-recovery-code');
+  const requests = calls.length;
+  await click('#toggle-recovery-code');
+  assert.equal(select('#recovery-code').type, 'password');
+  assert.equal(select('#recovery-hint').textContent, messages('en').recoveryHint);
+  assert.equal(select('#toggle-recovery-code').textContent, messages('en').viewCode);
+  await click('#toggle-recovery-code');
+  assert.equal(select('#recovery-code').type, 'text');
+  assert.equal(calls.length, requests);
   await click('#begin-disable-totp');
   await click('#disable-totp button[type=button]');
   assert.equal(select('#disable-totp'), null);
-  assert.equal(select('#recovery-code').textContent, 'current-code');
+  assert.equal(select('#recovery-code').value, 'current-code');
 });
 
 test('passkey configuration errors explain the hostname requirement in each selected language', async t => {
