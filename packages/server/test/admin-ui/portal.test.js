@@ -286,6 +286,7 @@ test('registration and password changes validate Unicode code points and preserv
 });
 
 test('settings reveal, copy, hide and reset the build secret only on request', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const path = settings + '/build-secret';
   const resetResponse = Promise.withResolvers();
   let resetAttempts = 0;
@@ -364,6 +365,7 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
 });
 
 test('copying a hidden build secret starts the clipboard write before the request completes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const path = settings + '/build-secret';
   const pending = Promise.withResolvers();
   let copied;
@@ -1066,6 +1068,7 @@ function mockDeployment(t, options = {}) {
       if (method === 'GET') return state.readTargets ? state.readTargets() : [200, state.targets];
       const id = Number(path.split('/').at(-1));
       if (method === 'DELETE') {
+        if (state.removeTarget) return state.removeTarget();
         state.targets = state.targets.filter(target => target.id !== id);
         return [204];
       }
@@ -1115,6 +1118,7 @@ test('a slow or failed Webhook list loads and retries independently of its switc
 });
 
 test('a failed Webhook switch retries independently and can be changed while a target write is in progress', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const write = Promise.withResolvers();
   const state = mockDeployment(t, {
     enabled: true,
@@ -1143,6 +1147,7 @@ test('a failed Webhook switch retries independently and can be changed while a t
 });
 
 test('webhook settings preserve URL secrets on rename and disable deployment when the last target is removed', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const state = mockDeployment(t);
   await open('/admin/settings');
   assert.equal(select('#deploy-now').disabled, true);
@@ -1151,6 +1156,10 @@ test('webhook settings preserve URL secrets on rename and disable deployment whe
   assert.equal(select('#webhook-warning').textContent, messages('en').noTargets);
   assert.equal(select('#webhook-name').value, 'Pages');
   await submit('#webhook-form', { url: 'https://example.test/path?token=private' });
+  const savedToasts = '#settings-toasts .rs-toast-container-bottom-end .rs-message[role=status]';
+  const savedMessage = messages('en').webhookSaved;
+  assert.equal(select(savedToasts).textContent, savedMessage);
+  assert.equal(select('#webhook-settings [role=status]'), null);
   assert.equal(select('#webhook-url').value, '');
   assert.equal(select('#deploy-now').disabled, false);
   assert.equal(select('#webhook-warning'), null);
@@ -1163,6 +1172,7 @@ test('webhook settings preserve URL secrets on rename and disable deployment whe
   await click('#edit-webhook-3');
   assert.equal(select('#webhook-url').value, '');
   await submit('#webhook-form', { name: 'Updated' });
+  assert.deepEqual([...document.querySelectorAll(savedToasts)].map(toast => toast.textContent), [savedMessage, savedMessage]);
   const patch = calls.find(call => call.path.endsWith('/webhooks/3') && call.method === 'PATCH');
   assert.deepEqual(patch.body, { name: 'Updated' });
   await click('#edit-webhook-3');
@@ -1172,7 +1182,30 @@ test('webhook settings preserve URL secrets on rename and disable deployment whe
   assert.equal(select('#deploy-now').disabled, true);
   assert.equal(state.targets.length, 1);
   await click('#webhooks-enabled');
+  const pendingRemove = Promise.withResolvers();
+  state.removeTarget = () => pendingRemove.promise;
   await click('#remove-webhook-3');
+  const dialog = select('[role=alertdialog]');
+  assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, messages('en').removeWebhook);
+  assert.match(document.getElementById(dialog.getAttribute('aria-describedby')).textContent, /Mirror.*mirror\.test/);
+  assert.ok(!calls.some(call => call.method === 'DELETE'));
+  await click('#cancel-remove-webhook');
+  assert.equal(select('[role=alertdialog]'), null);
+  assert.ok(!calls.some(call => call.method === 'DELETE'));
+  await click('#remove-webhook-3');
+  await click('#confirm-remove-webhook');
+  assert.deepEqual(calls.at(-1), { path: webhooks + '/3', method: 'DELETE', body: undefined });
+  assert.equal(select('#confirm-remove-webhook').dataset.loading, 'true');
+  assert.equal(select('#cancel-remove-webhook').disabled, true);
+  await act(async () => { pendingRemove.reject(new Error('offline')); });
+  assert.equal(select('[role=alertdialog] [role=alert]').textContent, messages('en').requestError);
+  assert.ok([...document.querySelectorAll(savedToasts)].every(toast => toast.textContent === savedMessage));
+  assert.equal(state.targets.length, 1);
+  state.removeTarget = null;
+  await click('#confirm-remove-webhook');
+  assert.equal(select('[role=alertdialog]'), null);
+  assert.equal([...document.querySelectorAll(savedToasts)].at(-1).textContent, messages('en').webhookRemoved);
+  assert.deepEqual([...document.querySelectorAll('#webhook-settings [role=status]')].map(message => message.id), ['webhook-warning']);
   assert.equal(select('#deploy-now').disabled, true);
   assert.ok(select('#webhook-warning'));
   assert.deepEqual(state.dispatches, []);
@@ -1218,6 +1251,7 @@ test('deployment toast uses localized results and keeps the details needed to re
 });
 
 test('committed publication changes offer deployment, dismissal sends nothing, and retry survives editing targets', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const state = mockDeployment(t, { enabled: false, targets: deployTargets });
   await open('/admin');
   await click('#approve-site-1');
@@ -1240,7 +1274,11 @@ test('committed publication changes offer deployment, dismissal sends nothing, a
   await click('a[href="/admin/settings"]');
   assert.ok(select('#retry-deploy'));
   await click('#remove-webhook-2');
+  await click('#confirm-remove-webhook');
   await submit('#webhook-form', { name: 'New destination', url: 'https://publish.test/' });
+  assert.deepEqual([...document.querySelectorAll('#settings-toasts .rs-toast-container-bottom-end .rs-message[role=status]')]
+    .map(toast => toast.textContent), [messages('en').webhookRemoved, messages('en').webhookSaved]);
+  assert.ok(select('#retry-deploy'));
   state.deliver = null;
   await click('#retry-deploy');
   assert.deepEqual(state.dispatches, [[1, 2], [1, 3]]);
@@ -1286,6 +1324,7 @@ test('a moderation change during an older delivery preserves its confirmation an
 });
 
 test('webhook writes recover after an overlapping configuration failure and failed delivery can be dismissed while refresh is pending', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const write = Promise.withResolvers();
   const state = mockDeployment(t, { enabled: true, targets: deployTargets, writeTarget: () => write.promise });
   await open('/admin/settings');

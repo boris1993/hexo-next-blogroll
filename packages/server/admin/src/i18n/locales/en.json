@@ -113,6 +113,8 @@
   "save": "Save changes",
   "webhookSaved": "Webhook saved.",
   "webhookRemoved": "Webhook removed.",
+  "removeWebhook": "Remove webhook",
+  "removeWebhookWarning": "Future deployments will no longer trigger “{{name}}” ({{hostname}}).",
   "retry": "Try again",
   "requestError": "The request failed. Please try again.",
   "INVALID_CREDENTIALS": "The sign-in details are incorrect.",

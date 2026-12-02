@@ -113,6 +113,8 @@
   "save": "儲存變更",
   "webhookSaved": "Webhook 已儲存。",
   "webhookRemoved": "Webhook 已移除。",
+  "removeWebhook": "移除 Webhook",
+  "removeWebhookWarning": "移除「{{name}}」（{{hostname}}）後，部署時將不再觸發這個 Webhook。",
   "retry": "重試",
   "requestError": "請求失敗，請重試。",
   "INVALID_CREDENTIALS": "登入資訊有誤。",
