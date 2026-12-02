@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Input, Panel, Placeholder, SelectPicker, VisuallyHidden } from 'rsuite';
+import { Button, HStack, Input, Notification, Panel, Placeholder, SelectPicker, VisuallyHidden } from 'rsuite';
 import { moderate, request } from '../api/client.js';
 import { eligible, SiteTable } from '../components/site-table.jsx';
 
@@ -93,7 +93,7 @@ export function Sites({ onPublishedChange, children }) {
   return <><main className="content moderation">
     <h1>{t('sites')}</h1>
     <Panel bordered>
-      <div className="site-filters">
+      <HStack className="site-filters" align="end" wrap mb={16}>
         <label htmlFor="site-query">{t('search')}
           <Input id="site-query" type="search" placeholder={t('searchHint')} value={q} disabled={busy}
             onChange={search}
@@ -104,22 +104,22 @@ export function Sites({ onPublishedChange, children }) {
           searchable={false} cleanable={false} responsive={false}
           data={['all', 'pending', 'approved', 'deleted'].map(key => ({ value: key, label: t(key) }))}
           onChange={status => filter({ status })} />
-      </div>
+      </HStack>
       {failed ? <div id="sites-error" role="alert"><p>{t('listFailed')}</p>
         <Button onClick={() => reload()}>{t('retry')}</Button></div>
         : !result ? <div role="status">
           <VisuallyHidden>{t('loading')}</VisuallyHidden>
           <Placeholder.Grid aria-hidden="true" columns={trashed ? 5 : 4} />
         </div> : <>
-          <div className="bulk-toolbar">
+          <HStack className="bulk-toolbar" wrap py={12}>
             <span id="site-count">{t('totalSites', { count: result.total })}</span>
             <span>{t('selected', { count: selected.length })}</span>
             {operations.map(op => <Button key={op} id={'bulk-' + op} disabled={busy || !selectedFor(op).length}
               onClick={() => mutate(op)}>{t(op)}</Button>)}
-          </div>
+          </HStack>
           <SiteTable items={result.items} trashed={trashed} operations={operations} busy={busy}
             selected={selected} setSelected={setSelected} onAction={mutate} />
-          <div className="pager">
+          <HStack wrap mt={16}>
             <SelectPicker id="site-limit" className="page-size" label={t('pageSize')} value={limit} disabled={busy}
               searchable={false} cleanable={false} responsive={false}
               data={[1, 10, 25, 50].map(size => ({ value: size, label: String(size) }))}
@@ -127,17 +127,18 @@ export function Sites({ onPublishedChange, children }) {
             <Button id="previous-page" disabled={busy || page <= 1} onClick={() => filter({ page: page - 1 })}>{t('previous')}</Button>
             <span>{t('page', { page, pages })}</span>
             <Button id="next-page" disabled={busy || page >= pages} onClick={() => filter({ page: page + 1 })}>{t('next')}</Button>
-          </div>
+          </HStack>
         </>}
     </Panel>
   </main>
     <div className="toast-stack">
-      {notice && <div id="moderation-result" role={notice.error ? 'alert' : 'status'} className="result-toast">
+      {notice && <Notification id="moderation-result" type={notice.error ? 'error' : 'success'}
+        role={notice.error ? 'alert' : 'status'}>
         {notice.error ? <>
           {t([notice.error, 'requestError'])}
           <Button appearance="link" onClick={() => filter({ page })}>{t('refresh')}</Button>
         </> : t(notice.key, { count: notice.changedCount })}
-      </div>}
+      </Notification>}
       {children}
     </div>
   </>;

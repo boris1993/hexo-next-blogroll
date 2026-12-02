@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Panel } from 'rsuite';
+import { Button, HStack, Panel, VStack } from 'rsuite';
 import { request, settings } from '../../api/client.js';
 import { Feedback } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
@@ -27,16 +27,16 @@ export function BuildSecretSettings() {
     <h2>{t('buildSecret')}</h2>
     <p>{t('buildSecretHint')}</p>
     {secret && <output id="build-secret" className="secret" aria-label={t('buildSecret')}>{secret}</output>}
-    <div className="actions">
+    <HStack wrap>
       <Button id="show-secret" disabled={action.busy} onClick={() => action.run(async () => {
         setSecret(secret ? null : (await request(path)).secret);
       })}>{secret ? t('hide') : t('show')}</Button>
       <Button id="copy-secret" disabled={!secret || action.busy} onClick={() => action.run(copy)}>{t('copy')}</Button>
       <Button id="reset-secret" disabled={action.busy || confirming} onClick={() => setConfirming(true)}>{t('reset')}</Button>
-    </div>
-    {confirming && <div className="reset-confirmation">
+    </HStack>
+    {confirming && <VStack mt="1rem">
       <p id="reset-warning">{t('resetWarning')}</p>
-      <div className="actions">
+      <HStack wrap>
         <Button id="confirm-reset" aria-describedby="reset-warning" disabled={action.busy} onClick={() => action.run(async () => {
           const result = await request(path + '/reset', 'POST', {});
           setSecret(result.secret);
@@ -44,8 +44,8 @@ export function BuildSecretSettings() {
           return 'secretReset';
         })}>{t('confirmReset')}</Button>
         <Button id="cancel-reset" disabled={action.busy} onClick={() => setConfirming(false)}>{t('cancel')}</Button>
-      </div>
-    </div>}
+      </HStack>
+    </VStack>}
     <Feedback message={action.message} />
   </Panel>;
 }

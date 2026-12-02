@@ -352,7 +352,7 @@ test('settings update the password, enroll an authenticator, replace the code an
   await submit('#password-form', passwords);
   assert.deepEqual(calls.at(-1), { path: settings + '/password', method: 'PATCH', body: passwords });
   assert.equal(select('#newPassword').value, '');
-  assert.equal(select('.success').textContent, messages('en').passwordChanged);
+  assert.equal(select('#password-form [role=status]').textContent, messages('en').passwordChanged);
   await click('#setup-totp');
   assert.equal(select('#totp-secret').textContent, 'ABC');
   await submit('#confirm-totp', { totpCode: '000001' });
@@ -426,9 +426,11 @@ test('existing TOTP enrollment reveals its recovery code only when requested', a
   });
   await open('/admin/settings');
   assert.equal(select('#recovery-code'), null);
+  select('#recovery-action').focus();
   await click('#recovery-action');
   assert.equal(calls.at(-1).method, 'GET');
   assert.equal(select('#recovery-code').textContent, 'current-code');
+  assert.equal(document.activeElement.id, 'recovery-action');
   await click('#begin-disable-totp');
   await click('#disable-totp button[type=button]');
   assert.equal(select('#disable-totp'), null);
@@ -766,9 +768,11 @@ test('webhook settings preserve URL secrets on rename and disable deployment whe
   const state = mockDeployment(t);
   await open('/admin/settings');
   assert.equal(select('#deploy-now').disabled, true);
+  select('#webhook-name').value = 'Pages';
   await click('#webhooks-enabled');
   assert.equal(select('#webhook-warning').textContent, messages('en').noTargets);
-  await submit('#webhook-form', { name: 'Pages', url: 'https://example.test/path?token=private' });
+  assert.equal(select('#webhook-name').value, 'Pages');
+  await submit('#webhook-form', { url: 'https://example.test/path?token=private' });
   assert.equal(select('#webhook-url').value, '');
   assert.equal(select('#deploy-now').disabled, false);
   assert.equal(select('#webhook-warning'), null);
@@ -893,7 +897,7 @@ test('a moderation change during an older delivery preserves its confirmation an
   state.deliver = null;
   await click('#retry-deploy');
   assert.ok(select('#confirm-deploy'));
-  assert.equal(select('#deployment-toast .success').textContent, messages('en').deploySuccess);
+  assert.equal(select('#deployment-toast [role=status]').textContent, messages('en').deploySuccess);
   await click('#confirm-deploy');
   assert.equal(state.dispatches.length, 3);
   assert.equal(select('#confirm-deploy'), null);

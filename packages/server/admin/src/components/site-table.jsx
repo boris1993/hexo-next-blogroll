@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, Tag, VisuallyHidden } from 'rsuite';
+import { Button, Checkbox, HStack, Tag, VisuallyHidden } from 'rsuite';
 
 export function eligible(site, operation) {
   if (site.deletedAt) return operation === 'restore';
@@ -28,12 +28,12 @@ export function SiteTable({ items, trashed, operations, busy, selected, setSelec
         <VisuallyHidden>{t('selectSite', { name: site.siteName })}</VisuallyHidden>
       </Checkbox></td>
       <td><strong>{site.siteName}</strong><div>{site.siteDescription}</div>
-        <div className="site-urls"><a href={site.siteUrl} target="_blank" rel="noreferrer">{site.siteUrl}</a>
-          <a href={site.faviconUrl} target="_blank" rel="noreferrer">{t('favicon')}</a></div></td>
+        <HStack wrap><a href={site.siteUrl} target="_blank" rel="noreferrer">{site.siteUrl}</a>
+          <a href={site.faviconUrl} target="_blank" rel="noreferrer">{t('favicon')}</a></HStack></td>
       <td><Tag>{site.isApproved ? t('approved') : t('pending')}</Tag></td>
       {trashed && <td><time dateTime={site.deletedAt}>{new Date(site.deletedAt).toLocaleString(language)}</time></td>}
-      <td><div className="row-actions">{operations.map(op => <Button key={op} id={op + '-site-' + site.id}
-        disabled={busy || !eligible(site, op)} onClick={() => onAction(op, site.id)} appearance="subtle">{t(op)}</Button>)}</div></td>
+      <td><HStack wrap>{operations.map(op => <Button key={op} id={op + '-site-' + site.id}
+        disabled={busy || !eligible(site, op)} onClick={() => onAction(op, site.id)} appearance="subtle">{t(op)}</Button>)}</HStack></td>
     </tr>)}</tbody></table>
   </div> : <p id="sites-empty" role="status">{t('noSites')}</p>;
 }

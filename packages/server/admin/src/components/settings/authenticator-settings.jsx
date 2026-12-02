@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Panel, Tag } from 'rsuite';
+import { Button, HStack, Panel, Tag, VStack } from 'rsuite';
 import { request, settings } from '../../api/client.js';
 import { Feedback, onForm, Submit, TotpField } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
@@ -22,7 +22,7 @@ export function AuthenticatorSettings({ initialEnabled, replacement }) {
   }
 
   return <Panel as="section" bordered id="authenticator">
-    <div className="section-heading"><h2>{t('authenticator')}</h2><Tag>{enabled ? t('enabled') : t('disabled')}</Tag></div>
+    <HStack justify="space-between" wrap mb="0.75rem"><h2>{t('authenticator')}</h2><Tag>{enabled ? t('enabled') : t('disabled')}</Tag></HStack>
     {!enabled && !flow && <Button id="setup-totp" disabled={action.busy} onClick={() => action.run(async () => {
       setFlow(await request(path + 'setup', 'POST', {}));
     })}>{t('setup')}</Button>}
@@ -37,19 +37,19 @@ export function AuthenticatorSettings({ initialEnabled, replacement }) {
         <output id="totp-secret" className="secret">{new URL(flow.otpauthUri).searchParams.get('secret')}</output>
       </div>
       <TotpField />
-      <div className="actions"><Submit busy={action.busy}>{t('confirm')}</Submit>
-        <Button appearance="subtle" disabled={action.busy} onClick={() => setFlow(null)}>{t('cancel')}</Button></div>
+      <HStack wrap><Submit busy={action.busy}>{t('confirm')}</Submit>
+        <Button appearance="subtle" disabled={action.busy} onClick={() => setFlow(null)}>{t('cancel')}</Button></HStack>
     </form>}
     {enabled && <>
-      <div id="replacement-code" className="recovery">
+      <VStack id="replacement-code" className="recovery" mb="1rem">
         <h3>{t('recoveryCode')}</h3>
-        {code && <>
+        <>{code && <>
           <p>{replacement ? t('rotated') : t('recoveryHint')}</p>
           <output aria-label={t('recoveryCode')} id="recovery-code" className="secret">{code}</output>
-        </>}
+        </>}</>
         <Button id="recovery-action" disabled={action.busy}
           onClick={() => action.run(() => readCode(code ? 'POST' : 'GET'))}>{code ? t('replaceCode') : t('viewCode')}</Button>
-      </div>
+      </VStack>
       {disabling
         ? <form id="disable-totp" method="post" onSubmit={onForm(({ totpCode }) => action.run(async () => {
           await request(path + 'disable', 'POST', { totpCode });
@@ -58,8 +58,8 @@ export function AuthenticatorSettings({ initialEnabled, replacement }) {
           setCode(null);
         }))}>
           <TotpField autoFocus />
-          <div className="actions"><Submit busy={action.busy}>{t('disable')}</Submit>
-            <Button appearance="subtle" disabled={action.busy} onClick={() => setDisabling(false)}>{t('cancel')}</Button></div>
+          <HStack wrap><Submit busy={action.busy}>{t('disable')}</Submit>
+            <Button appearance="subtle" disabled={action.busy} onClick={() => setDisabling(false)}>{t('cancel')}</Button></HStack>
         </form>
         : <Button id="begin-disable-totp" disabled={action.busy} onClick={() => setDisabling(true)}>{t('disable')}</Button>}
     </>}

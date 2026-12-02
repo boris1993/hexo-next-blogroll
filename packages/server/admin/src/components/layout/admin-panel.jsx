@@ -1,7 +1,7 @@
 'use strict';
 
 import React from 'react';
-import { Button } from 'rsuite';
+import { Button, HStack } from 'rsuite';
 import { useTranslation } from 'react-i18next';
 import { DeploymentToast } from '../deployment-toast.jsx';
 import { useDeployment } from '../../hooks/use-deployment.js';
@@ -29,7 +29,7 @@ export function AdminPanel({ settingsPage }) {
 
   const deploymentToast = <DeploymentToast deployment={deployment} />;
   return <>
-    <nav className="nav"><div className="bar-inner">
+    <nav className="nav"><HStack className="bar-inner" wrap>
       <a href="/admin" onClick={navigate} aria-current={!settingsPage ? 'page' : undefined}>{t('sites')}</a>
       <a href="/admin/settings" onClick={navigate} aria-current={settingsPage ? 'page' : undefined}>{t('account')}</a>
       <Button id="deploy-now" disabled={!deployment.available || deployment.busy} onClick={() => deployment.deploy()}>{t('deployNow')}</Button>
@@ -38,7 +38,7 @@ export function AdminPanel({ settingsPage }) {
         deployment.dismiss();
         window.location.replace('/admin/login');
       })}>{t('logout')}</Button>
-    </div></nav>
+    </HStack></nav>
     <Feedback message={logout.message} />
     {settingsPage ? <>
       <Settings><WebhookSettings deployment={deployment} /></Settings>

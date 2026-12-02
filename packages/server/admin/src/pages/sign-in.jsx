@@ -32,7 +32,7 @@ export function SignIn({ register }) {
     }
   }
 
-  return <main className="auth-layout"><Panel as="section" bordered className="auth-card">
+  return <main className="auth-layout"><Panel as="section" bordered>
     <h1>{title}</h1>
     <p className="intro">{register ? t('registerDescription') : t('loginDescription')}</p>
     <form id={register ? 'register-form' : 'login-form'} method="post"
@@ -49,7 +49,7 @@ export function SignIn({ register }) {
         </Button>
       </div>}
       <Feedback message={action.message} />
-      <Submit busy={action.busy}>{title}</Submit>
+      <Submit busy={action.busy} block>{title}</Submit>
     </form>
     {!register && <>
       <Divider>{t('or')}</Divider>

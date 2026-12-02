@@ -8,16 +8,8 @@ html { scrollbar-gutter: stable both-edges; }
   padding-inline: clamp(1rem, 3vw, 2rem);
 }
 .topbar, .nav { border-bottom: 1px solid var(--rs-border-primary); }
-.bar-inner, .brand, .preferences, .actions, .section-heading, .passkeys li,
-.site-filters, .bulk-toolbar, .row-actions, .pager, .page-size, .site-urls, .webhook-list li {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-}
-.bar-inner { padding-block: .75rem; flex-wrap: wrap; }
-.brand { font-size: 1.2rem; font-weight: 600; }
-.brand-caption, .field small, .webhook-list small, .moderation th { color: var(--rs-text-secondary); }
-.brand-caption { font-size: .875rem; }
+.bar-inner { padding-block: .75rem; }
+.moderation th { color: var(--rs-text-secondary); }
 .preferences, #deploy-now { margin-inline-start: auto; }
 .nav a { padding-block: .5rem; }
 .nav a[aria-current] { font-weight: 600; text-decoration: underline; }
@@ -26,14 +18,8 @@ html { scrollbar-gutter: stable both-edges; }
 .content h1, .auth-layout h1 { font-size: 2rem; line-height: 1.3; margin-bottom: 1rem; }
 .content h2 { font-size: 1.25rem; line-height: 1.4; margin-bottom: .75rem; }
 .content h3 { font-size: 1rem; line-height: 1.5; margin-bottom: .5rem; }
-.content .rs-panel + .rs-panel, .recovery, .reset-confirmation { margin-top: 1rem; }
 .field, .site-filters > label { display: grid; gap: .3rem; }
-.field, .second-factor, .intro, .recovery, .webhook-list, .passkeys { margin-bottom: 1rem; }
-.auth-card button[type='submit'] { width: 100%; }
-.section-heading, .passkeys li { justify-content: space-between; }
-.actions, .bulk-toolbar, .pager, .site-filters, .row-actions, .site-urls { flex-wrap: wrap; }
-.section-heading, .webhook-switch, #webhook-warning { margin-block: .75rem; }
-.section-heading h2 { margin: 0; }
+.field, .second-factor, .intro { margin-bottom: 1rem; }
 .secret {
   display: block;
   margin-block: .5rem;
@@ -43,30 +29,18 @@ html { scrollbar-gutter: stable both-edges; }
   overflow-wrap: anywhere;
   user-select: all;
 }
-.webhook-list, .passkeys { list-style: none; padding: 0; }
-.webhook-list li, .passkeys li { padding-block: .5rem; border-bottom: 1px solid var(--rs-divider-border); }
-.webhook-list li > div { flex: 1; overflow-wrap: anywhere; }
-.passkeys li > span { min-width: 0; overflow-wrap: anywhere; }
-.passkeys li > button { flex-shrink: 0; }
-.webhook-list small { display: block; }
-.error, .success { margin-block: .75rem; }
-.error { color: var(--rs-state-error); }
-.success { color: var(--rs-state-success); }
-.site-filters { align-items: end; margin-bottom: 1rem; }
+.settings-item-name { min-width: 0; overflow-wrap: anywhere; }
 .site-filters > label { flex: 1 1 16rem; }
-.bulk-toolbar { padding-block: .75rem; border-block: 1px solid var(--rs-divider-border); }
+.bulk-toolbar { border-block: 1px solid var(--rs-divider-border); }
 #site-count, .page-size { margin-inline-end: auto; }
 .table-scroll { overflow-x: auto; }
 .moderation table { width: 100%; border-collapse: collapse; }
 .moderation th, .moderation td { text-align: start; padding: .65rem .5rem; border-bottom: 1px solid var(--rs-divider-border); }
 .moderation td:nth-child(2) { min-width: 10rem; overflow-wrap: anywhere; }
-.site-urls { font-size: .85rem; }
-.pager { margin-top: 1rem; }
 #sites-empty, #sites-error { padding: 2rem .5rem; text-align: center; }
 .toast-stack {
   position: fixed;
   display: grid;
-  gap: .6rem;
   z-index: 10;
   bottom: 1rem;
   right: 1rem;
@@ -74,17 +48,7 @@ html { scrollbar-gutter: stable both-edges; }
   max-height: calc(100vh - 2rem);
   overflow: auto;
 }
-.result-toast, .deployment-toast {
-  padding: 1rem;
-  border: 1px solid var(--rs-border-primary);
-  border-radius: var(--rs-radius-md);
-  background: var(--rs-bg-overlay);
-  box-shadow: var(--rs-shadow-md);
-}
-.deployment-toast h2 { font-size: 1rem; margin: 0; }
-.deployment-toast .section-heading { margin-block: 0 .5rem; }
-.deployment-toast ul { padding-inline-start: 1.3rem; overflow-wrap: anywhere; }
+#deployment-toast ul { padding-inline-start: 1.3rem; overflow-wrap: anywhere; }
 @media (max-width: 650px) {
   .brand-caption { display: none; }
-  .bar-inner { gap: .5rem; }
 }

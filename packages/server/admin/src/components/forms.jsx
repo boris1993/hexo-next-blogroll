@@ -2,21 +2,21 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Input } from 'rsuite';
+import { Button, Input, Message, Text } from 'rsuite';
 
 export function Feedback({ message }) {
   const { t } = useTranslation();
   if (!message) return null;
-  return <p role={message.success ? 'status' : 'alert'} className={message.success ? 'success' : 'error'}>
+  return <Message type={message.success ? 'success' : 'error'} role={message.success ? 'status' : 'alert'} my={12}>
     {t([message.key ?? 'requestError', 'requestError'])}
-  </p>;
+  </Message>;
 }
 
 export function Field({ name, id = name, label, hint, ...props }) {
   return <div className="field">
     <label htmlFor={id}>{label}</label>
     <Input id={id} name={name} required aria-describedby={hint ? id + '-hint' : undefined} {...props} />
-    {hint && <small id={id + '-hint'}>{hint}</small>}
+    {hint && <Text as="small" size="sm" muted id={id + '-hint'}>{hint}</Text>}
   </div>;
 }
 
@@ -32,8 +32,8 @@ export function TotpField(props) {
     inputMode="numeric" pattern="[0-9]{6}" maxLength={6} {...props} />;
 }
 
-export function Submit({ children, busy }) {
-  return <Button appearance="primary" type="submit" loading={busy}>{children}</Button>;
+export function Submit({ children, busy, block }) {
+  return <Button appearance="primary" type="submit" loading={busy} block={block}>{children}</Button>;
 }
 
 export function onForm(action) {
