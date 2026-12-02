@@ -573,7 +573,7 @@ test('Passkey rename validates the name, keeps failed changes editable, and upda
   const rename = '[aria-label="Rename Laptop"]';
   const remove = '[aria-label="Remove Laptop"]';
   assert.equal(select(rename).nextElementSibling, select(remove));
-  assert.equal(select(rename).dataset.appearance, 'subtle');
+  assert.equal(select(rename).dataset.appearance, 'ghost');
   assert.equal(select(rename).dataset.color, undefined);
   assert.equal(select(remove).dataset.appearance, 'ghost');
   assert.equal(select(remove).dataset.color, 'red');

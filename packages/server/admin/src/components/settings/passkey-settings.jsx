@@ -59,7 +59,7 @@ export function PasskeySettings() {
         <HStack justify="space-between">
           <span className="settings-item-name">{key.name}</span>
           <HStack shrink={0}>
-            <Button appearance="subtle" aria-label={t('renamePasskeyLabel', { name: key.name })} disabled={action.busy}
+            <Button appearance="ghost" aria-label={t('renamePasskeyLabel', { name: key.name })} disabled={action.busy}
               onClick={() => setEditing(key)}>{t('rename')}</Button>
             <Button appearance="ghost" color="red" aria-label={t('remove') + ' ' + key.name} disabled={action.busy}
               onClick={() => action.run(async () => {
