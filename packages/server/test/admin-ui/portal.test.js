@@ -287,6 +287,8 @@ test('registration and password changes validate Unicode code points and preserv
 
 test('settings reveal, copy, hide and reset the build secret only on request', async t => {
   const path = settings + '/build-secret';
+  const resetResponse = Promise.withResolvers();
+  let resetAttempts = 0;
   let current = 'old-secret';
   let copied;
   Object.defineProperty(navigator, 'clipboard', {
@@ -297,6 +299,7 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
     if (url === path + '/reset') {
       assert.equal(method, 'POST');
       assert.deepEqual(body, {});
+      if (!resetAttempts++) return resetResponse.promise;
       current = 'replacement-secret';
     }
     if (url.startsWith(path)) return [200, { secret: current }];
@@ -320,12 +323,23 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
   assert.equal(select('#build-secret'), null);
   assert.equal(select('#reset-secret').dataset.appearance, 'default');
   await click('#reset-secret');
-  assert.equal(select('#reset-warning').textContent, messages('en').resetWarning);
+  const dialog = select('[role=alertdialog]');
+  assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, messages('en').resetBuildSecret);
+  assert.equal(document.getElementById(dialog.getAttribute('aria-describedby')).textContent, messages('en').resetWarning);
   await click('#cancel-reset');
+  assert.equal(select('[role=alertdialog]'), null);
   assert.ok(!calls.some(call => call.path.endsWith('/reset')));
   await click('#reset-secret');
   await click('#confirm-reset');
+  assert.equal(select('#confirm-reset').dataset.loading, 'true');
+  assert.equal(select('#cancel-reset').disabled, true);
+  await act(async () => { resetResponse.reject(new Error('offline')); });
+  assert.equal(select('[role=alertdialog] [role=alert]').textContent, messages('en').requestError);
+  assert.equal(select('#confirm-reset').disabled, false);
+  await click('#confirm-reset');
+  assert.equal(select('[role=alertdialog]'), null);
   assert.equal(select('#build-secret').textContent, 'replacement-secret');
+  assert.equal(select('#build-secret-settings [role=status]').textContent, messages('en').secretReset);
   await click('#copy-secret');
   assert.equal(copied, 'replacement-secret');
   navigator.clipboard.writeText = async () => { throw new Error('Clipboard permission denied'); };

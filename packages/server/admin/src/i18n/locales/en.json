@@ -52,6 +52,7 @@
   "hide": "Hide",
   "copy": "Copy",
   "reset": "Reset",
+  "resetBuildSecret": "Reset build secret",
   "copied": "Secret copied.",
   "copyManually": "Select the displayed secret and copy it manually.",
   "showAndCopyManually": "Click Show, then select the secret and copy it manually.",

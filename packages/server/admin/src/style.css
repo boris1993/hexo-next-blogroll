@@ -1,5 +1,9 @@
 /* Reserve the scrollbar space without offsetting RSuite popups from their triggers. */
 html { scrollbar-gutter: stable; }
+@supports (scrollbar-gutter: stable) {
+  /* The root gutter already compensates for the scrollbar when RSuite locks scrolling. */
+  body.rs-modal-open { padding-right: 0 !important; }
+}
 #root { min-height: 100vh; }
 .bar-inner, .admin-nav, .content, .auth-layout {
   box-sizing: border-box;

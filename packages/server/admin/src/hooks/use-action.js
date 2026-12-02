@@ -19,5 +19,5 @@ export function useAction() {
     }
   }
 
-  return { busy, message, run };
+  return { busy, message, run, clearMessage: () => setMessage(null) };
 }
