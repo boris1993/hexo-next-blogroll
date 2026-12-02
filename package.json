@@ -4,6 +4,7 @@
   "type": "module",
   "workspaces": [
     "packages/*",
+    "packages/server/cloudflare",
     "packages/server/vercel",
     "docs"
   ],

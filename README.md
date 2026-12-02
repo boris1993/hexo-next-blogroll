@@ -69,12 +69,14 @@ Connect the Git repository and open **Settings → Build**. Set these values for
 | Setting | Value |
 | --- | --- |
 | Root directory | `packages/server/cloudflare` |
-| Build command | `pnpm --dir .. run build` |
-| Deploy command | `sh deploy.sh` |
+| Build command | `pnpm run build` |
+| Deploy command | `pnpm run deploy` |
 | Build variable | `NODE_VERSION=24.22.1` |
 | Build secret | `DATABASE_URL`, the direct connection to the same database configured in Hyperdrive |
 
-The deploy command runs the migration before uploading the Worker. If migration fails, open the deployment's **Build logs** in Cloudflare. For previews, initialize a separate database and put its Hyperdrive ID in `previews.hyperdrive`. Set the Preview Command to `pnpm --dir .. exec wrangler preview --config cloudflare/wrangler.jsonc` and keep production migration credentials scoped to production builds. [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
+If the Worker was connected before these scripts were added, save the commands above in **Settings → Build** and run a build from a commit that includes the Cloudflare wrapper's `package.json`. The deploy script runs the migration before uploading the Worker. If migration fails, open the deployment's **Build logs** in Cloudflare. [Cloudflare wrapper scripts](packages/server/cloudflare/package.json) · [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+
+For previews, initialize a separate database and put its Hyperdrive ID in `previews.hyperdrive`. Set the **Preview command** to `pnpm run preview` and keep production migration credentials scoped to production builds. [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
 
 ## Connect a NexT site
 
@@ -108,4 +110,4 @@ In the admin portal, open **Settings → Build secret**, then click **Show** and
 
 Run `pnpm test`. To include the real database integration tests, set `TEST_MYSQL_URL` and `TEST_PG_URL` for disposable database instances. The test users need permission to create and drop isolated test databases.
 
-To also exercise the Cloudflare runtime, build the admin UI and set `TEST_WRANGLER` to the path to the Wrangler executable before running the suite.
+To also exercise the Cloudflare runtime, build the admin UI and set `TEST_WRANGLER` to the absolute path to `packages/server/cloudflare/node_modules/.bin/wrangler` before running the suite.

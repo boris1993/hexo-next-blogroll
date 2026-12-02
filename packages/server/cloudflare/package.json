@@ -1,0 +1,17 @@
+{
+  "name": "@boris1993/hexo-next-blogroll-cloudflare",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "build": "pnpm --dir .. run build",
+    "deploy": "pnpm --dir .. run db:migrate --deploy && wrangler deploy",
+    "preview": "wrangler preview"
+  },
+  "dependencies": {
+    "@boris1993/hexo-next-blogroll-server": "workspace:*"
+  },
+  "devDependencies": {
+    "wrangler": "4.168.0"
+  }
+}
