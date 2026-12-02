@@ -253,7 +253,7 @@ pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.postgres.c
 3. PostgreSQL applies DDL transactionally. MySQL DDL can commit implicitly. A resumed migration verifies previously created objects before continuing, and a conflicting definition stops the migration. Before serving requests, the application checks the migration ledger and the singleton settings and installation rows.
    [MySQL implicit commits](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html)
 4. Run retention and expiry cleanup independently of schema migration.
-   Docker and local Node apply migrations by default. Vercel and Cloudflare run migrations at release time and use a regular application account for runtime access.
+   Docker and local Node apply migrations by default. Vercel and Cloudflare use `DATABASE_URL` for migrations at production release time. Vercel uses that same setting at runtime. Cloudflare uses the Hyperdrive binding at runtime, which can have a separate application account for the same database.
    A future D1 adapter must supply equivalent constraints and transaction behavior.
 
 For MySQL, keep a new table's full definition in its resumable `CREATE TABLE IF NOT EXISTS` statement, including its constraints and indexes. Put later changes to that table in a separate migration. For changes to an existing table, check the exact resulting definition before skipping a completed step. Test retry after an interruption for each new DDL migration.

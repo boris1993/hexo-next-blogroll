@@ -149,9 +149,9 @@ The integrated suite passed 396 tests with 95.65% branch coverage and no skips, 
 
 - [x] `server_fullstack` Convert service queries and transactions for MySQL and PostgreSQL, including the Hyperdrive MySQL text protocol.
 - [x] `server_fullstack` Generate both dialect baselines and implement serialized, resumable migration and idempotent initialization. Reject existing legacy project tables without modifying them.
-- [x] `server_fullstack` Wire Docker, local Node, Vercel and Cloudflare startup or release commands and limited runtime readiness checks.
+- [x] `server_fullstack` Wire Docker, local Node, Vercel and Cloudflare startup or release commands and database readiness checks. Use `DATABASE_URL` for production migrations on both cloud platforms.
 - [x] `reviewer` Review the diff and the database and local deployment results.
-- [ ] Verify hosted Vercel releases, Workers Builds and live Hyperdrive with platform credentials. Vercel native Git builds require a build-only credential source. The deployment guide includes the Vercel CLI build-only option for CI.
+- [ ] Verify hosted Vercel releases, Workers Builds and live Hyperdrive with platform credentials.
 
 The integrated suite passed 402 tests with 95.62% branch coverage and no skips. MySQL 8.4 and PostgreSQL 17 passed empty-database initialization, repeat and concurrent migration, readiness, legacy rejection and ORM regression checks. The MySQL tests also simulated a disconnect during DDL and recovered after verifying table definitions. The Docker image passed one-command startup and standalone migration on both engines, and it started with application accounts that only have read access to the migration ledger. Wrangler local mode exercised registration, sign-in, cached list refresh and scheduled cleanup on both engines. Vercel local mode verified startup before and after migration, registration and sign-in.
 

@@ -4,7 +4,7 @@ The plugin adds a link exchange form and build-time blogroll entries to a Hexo s
 
 ## Set up the server
 
-Create an empty MySQL or PostgreSQL database for the first release. Use a migration account that can manage schema objects and initialize their rows. On MySQL, that includes `DROP` for verification tables and `REFERENCES` for foreign keys. A separate application account needs read and write access to application tables and read access to the migration ledger. On PostgreSQL, both accounts must use the same application schema in their search path, usually `public`. After the first migration, grant the application account `USAGE` on its application schema and sequences, `USAGE` on `drizzle`, and `SELECT` on `drizzle.__drizzle_migrations`. See [database requirements](DATABASE_SCHEMA.md#startup-and-migrations).
+Create an empty MySQL or PostgreSQL database for the first release. In `DATABASE_URL`, use a direct connection with an account that can create and update tables and read and write rows. On MySQL, migrations also need `DROP` for verification tables and `REFERENCES` for foreign keys. If you configure a separate application account for Docker or Hyperdrive, grant it read and write access to application tables and read access to the migration ledger. On PostgreSQL, both accounts must use the same application schema in their search path, usually `public`. Grant the separate application account `USAGE` on its application schema and sequences, `USAGE` on `drizzle`, and `SELECT` on `drizzle.__drizzle_migrations`. See [database requirements](DATABASE_SCHEMA.md#startup-and-migrations).
 
 | Environment variable | Value |
 | --- | --- |
@@ -32,7 +32,7 @@ docker build -f packages/server/docker/Dockerfile -t hexo-next-blogroll .
 docker run --rm --env-file .env -e NODE_ENV=development -p 127.0.0.1:3000:3000 hexo-next-blogroll
 ```
 
-The container runs migrations before opening port 3000. Read `docker logs <container>` if it exits before startup. To run only migrations, use the same image with an environment file containing the migration account's connection.
+The container runs migrations before opening port 3000. Read `docker logs <container>` if it exits before startup. To run only migrations, use the same image and set `DATABASE_URL` in `.env.migration`.
 
 ```sh
 docker run --rm --env-file .env.migration hexo-next-blogroll node scripts/db-migrate.js
@@ -54,13 +54,9 @@ location / {
 
 ### Vercel
 
-Under **Settings → Build and Deployment**, set **Root Directory** to `packages/server/vercel`, enable **Include source files outside of the Root Directory in the Build Step**, and choose Node 24.x. Clear any previous Build Command or Output Directory override. The wrapper uses `@vercel/node` to build `index.mjs` and runs its `vercel-build` script before packaging the function. Under **Settings → Environment Variables**, enable **Automatically expose System Environment Variables** and add `ENABLE_EXPERIMENTAL_COREPACK=1`. Set `DATABASE_URL` to the limited application account, then add `TURNSTILE_SECRET_KEY` and a random `CRON_SECRET`. The server uses `CRON_SECRET` to authorize daily cleanup. Set the Preview `DATABASE_URL` to a separate database and initialize it with `pnpm --dir packages/server db:migrate` from the repository root using its migration account. [Vercel configuration](packages/server/vercel/vercel.json) · [Vercel monorepo settings](https://vercel.com/docs/monorepos/monorepo-faq#can-i-share-source-files-between-projects-are-shared-packages-supported) · [Vercel build settings](https://vercel.com/docs/builds/configure-a-build#corepack)
+Under **Settings → Build and Deployment**, set **Root Directory** to `packages/server/vercel`, enable **Include source files outside of the Root Directory in the Build Step**, and choose Node 24.x. Clear any previous Build Command or Output Directory override. The wrapper uses `@vercel/node` to build `index.mjs` and runs its `vercel-build` script before packaging the function. Under **Settings → Environment Variables**, enable **Automatically expose System Environment Variables** and add `ENABLE_EXPERIMENTAL_COREPACK=1`, `TURNSTILE_SECRET_KEY`, and a random `CRON_SECRET`. The server uses `CRON_SECRET` to authorize daily cleanup. [Vercel configuration](packages/server/vercel/vercel.json) · [Vercel monorepo settings](https://vercel.com/docs/monorepos/monorepo-faq#can-i-share-source-files-between-projects-are-shared-packages-supported) · [Vercel build settings](https://vercel.com/docs/builds/configure-a-build#corepack)
 
-The production build runs `db:migrate` with `BLOGROLL_MIGRATION_DATABASE_URL`, the migration account's direct connection. Vercel exposes ordinary project secrets to Functions too. For Git releases, use the production build hook with a source that injects this variable only into the build. If your project uses dashboard variables alone, run the following from a linked checkout or a protected CI job with the variable supplied by its secret store. Use this as the production release entry point so each commit triggers one production deployment. [Vercel environment variables](https://vercel.com/docs/environment-variables) · [Vercel build-only CLI variables](https://vercel.com/docs/cli/deploy#build-env)
-
-```sh
-vercel deploy --prod --build-env "BLOGROLL_MIGRATION_DATABASE_URL=$BLOGROLL_MIGRATION_DATABASE_URL"
-```
+In **Environment Variables**, add the direct database connection as `DATABASE_URL` for **Production**. The production build uses it to migrate the database on each release, and the deployed function uses the same account to serve requests. That account needs permission to modify the schema as well as read and write data. For **Preview**, set `DATABASE_URL` to a separate database and initialize it before deploying using `pnpm --dir packages/server db:migrate` from the repository root with that database's connection. [Vercel environment variables](https://vercel.com/docs/environment-variables)
 
 Check the deployment's **Build Logs** if the production migration fails. The Vercel function checks that the database is ready and returns `503` when initialization is incomplete.
 
@@ -76,7 +72,7 @@ Connect the Git repository and open **Settings → Build**. Set these values for
 | Build command | `pnpm --dir .. run build` |
 | Deploy command | `sh deploy.sh` |
 | Build variable | `NODE_VERSION=24.22.1` |
-| Build secret | `BLOGROLL_MIGRATION_DATABASE_URL`, the migration account's direct connection |
+| Build secret | `DATABASE_URL`, the direct connection to the same database configured in Hyperdrive |
 
 The deploy command runs the migration before uploading the Worker. If migration fails, open the deployment's **Build logs** in Cloudflare. For previews, initialize a separate database and put its Hyperdrive ID in `previews.hyperdrive`. Set the Preview Command to `pnpm --dir .. exec wrangler preview --config cloudflare/wrangler.jsonc` and keep production migration credentials scoped to production builds. [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
 

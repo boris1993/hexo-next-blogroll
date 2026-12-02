@@ -245,7 +245,7 @@ or by environment variables (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_SCHEMA`, e
 Throw error when the database connection details has conflict (for example, providing `MYSQL_HOST` with `PG_DB_USER`).
 Database connection should be pooled if possible.
 Use Drizzle for database queries, transactions, and migrations. For a structure change, update both dialect schemas, generate and review both migrations, and test them against MySQL and PostgreSQL. See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for the schema design, source locations, and initialization rules.
-Apply reviewed migrations with `db:migrate` using a direct database connection. Docker and local Node run migrations at startup by default. Vercel and Cloudflare run them as part of the production release. Cloud runtimes check database readiness using their application account.
+Apply reviewed migrations with `db:migrate` using a direct database connection. Docker and local Node run migrations at startup by default. Vercel and Cloudflare require `DATABASE_URL` for production migrations. Vercel uses the same setting at runtime. Cloudflare uses its Hyperdrive binding at runtime. Both runtimes check database readiness before serving requests.
 After the first release, keep deployment-time migrations compatible with the previous running version. Remove old columns in a later release after the previous version is gone.
 
 Keep platform-specific entry points, configuration, and release scripts in the corresponding wrapper under `packages/server/`.

@@ -4,12 +4,8 @@ import { openDatabase } from '../core/database/adapter.js';
 import { databaseConfig } from '../core/database/config.js';
 import { migrate } from '../core/database/migrate.js';
 
-export async function migrateDatabase(env, { requireDirectUrl = false } = {}) {
-  const url = env.BLOGROLL_MIGRATION_DATABASE_URL;
-  if (requireDirectUrl && !url) {
-    throw new Error('Set BLOGROLL_MIGRATION_DATABASE_URL in the production build environment to a direct database connection.');
-  }
-  const database = openDatabase(databaseConfig(url ? { DATABASE_URL: url } : env));
+export async function migrateDatabase(env) {
+  const database = openDatabase(databaseConfig(env));
   try {
     await migrate(database);
   } finally {
@@ -28,7 +24,10 @@ if (import.meta.main) {
   }
   const target = process.env.VERCEL_TARGET_ENV ?? process.env.VERCEL_ENV;
   if (mode !== '--vercel' || (process.env.VERCEL_ENV === 'production' && target === 'production')) {
-    await migrateDatabase(process.env, { requireDirectUrl: Boolean(mode) });
+    if (mode && !process.env.DATABASE_URL) {
+      throw new Error('Set DATABASE_URL in the production build environment to a direct database connection.');
+    }
+    await migrateDatabase(process.env);
     console.log('Blogroll database is ready.');
   }
 }

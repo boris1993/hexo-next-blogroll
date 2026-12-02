@@ -61,16 +61,9 @@ test('Vercel can retry application startup after a temporary database failure', 
   assert.equal((await handle(call('/admin/login'))).status, 200);
 });
 
-test('Vercel rejects a migration credential in the Function environment before opening the database', async () => {
-  const env = { BLOGROLL_MIGRATION_DATABASE_URL: 'build-only', CRON_SECRET: 'cron' };
-  const handle = vercelHandler(env, () => assert.fail('opened the runtime database'));
-  assert.equal((await handle(call('/admin/login'))).status, 503);
-  assert.equal((await handle(call('/api/maintenance', 'GET', 'Bearer cron'))).status, 503);
-});
-
 test('cloud migration commands fail closed and Vercel preview skips migration', () => {
-  const env = { ...process.env, DATABASE_URL: 'unused-runtime-credential' };
-  delete env.BLOGROLL_MIGRATION_DATABASE_URL;
+  const env = { ...process.env };
+  delete env.DATABASE_URL;
   delete env.VERCEL_ENV;
   delete env.VERCEL_TARGET_ENV;
   const run = (mode, extra = {}) => spawnSync(process.execPath, [migrationScript, mode], { env: { ...env, ...extra }, encoding: 'utf8' });
@@ -79,11 +72,11 @@ test('cloud migration commands fail closed and Vercel preview skips migration', 
   assert.match(missingTarget.stderr, /Automatically expose System Environment Variables/);
   const production = run('--vercel', { VERCEL_ENV: 'production' });
   assert.equal(production.status, 1);
-  assert.match(production.stderr, /Set BLOGROLL_MIGRATION_DATABASE_URL/);
+  assert.match(production.stderr, /Set DATABASE_URL/);
   const workers = run('--deploy');
   assert.equal(workers.status, 1);
-  assert.match(workers.stderr, /Set BLOGROLL_MIGRATION_DATABASE_URL/);
-  const preview = run('--vercel', { VERCEL_ENV: 'preview', BLOGROLL_MIGRATION_DATABASE_URL: 'unused-build-credential' });
+  assert.match(workers.stderr, /Set DATABASE_URL/);
+  const preview = run('--vercel', { VERCEL_ENV: 'preview', DATABASE_URL: 'unused-preview-connection' });
   assert.equal(preview.status, 0, preview.stderr);
   assert.equal(preview.stdout, '');
 });
@@ -106,14 +99,16 @@ for (const type of ['MYSQL', 'PG']) {
         WHERE table_schema = ${type === 'PG' ? 'current_schema()' : 'DATABASE()'} AND table_name = 'sites'`);
       assert.equal(Number(installed), 0);
 
-      const build = spawnSync(process.execPath, [migrationScript, '--vercel'], {
-        encoding: 'utf8',
-        env: {
-          ...process.env, VERCEL_ENV: 'production', VERCEL_TARGET_ENV: 'production',
-          DATABASE_URL: 'unused-runtime-credential', BLOGROLL_MIGRATION_DATABASE_URL: env.DATABASE_URL,
-        },
-      });
-      assert.equal(build.status, 0, build.stderr);
+      for (const mode of ['--vercel', '--deploy']) {
+        const build = spawnSync(process.execPath, [migrationScript, mode], {
+          encoding: 'utf8',
+          env: {
+            ...process.env, VERCEL_ENV: 'production', VERCEL_TARGET_ENV: 'production',
+            DATABASE_URL: env.DATABASE_URL,
+          },
+        });
+        assert.equal(build.status, 0, build.stderr);
+      }
       const first = await handle(call('/admin'));
       assert.equal(first.status, 302);
       assert.equal(first.headers.get('location'), '/admin/register');

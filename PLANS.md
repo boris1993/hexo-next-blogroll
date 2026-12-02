@@ -143,7 +143,7 @@ Check localized titles, eligible row and batch actions, and operation-specific b
 
 Use Drizzle queries and transactions and commit separate MySQL and PostgreSQL schemas and migration histories. Start the first release from an empty database. Exercise repeat runs, concurrent initialization, legacy database rejection, and interrupted MySQL migrations on real databases.
 
-Run one migration command from local Node startup, Docker startup or an explicit deployment step. Gate Vercel and Workers releases on that command and use limited runtime database accounts. Verify Docker, local cloud runtime packaging, preview isolation, and live Hyperdrive where credentials are available.
+Run one migration command from local Node startup, Docker startup or an explicit deployment step. Gate Vercel and Workers releases on migration with `DATABASE_URL`. Vercel also uses it at runtime. Workers use Hyperdrive at runtime. Verify Docker, local cloud runtime packaging, preview isolation, and live Hyperdrive where credentials are available.
 
 ## 10. Simplify the admin portal frontend
 

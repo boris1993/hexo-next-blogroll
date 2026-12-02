@@ -8,13 +8,7 @@ const digest = value => createHash('sha256').update(value).digest();
 export function vercelHandler(env, initialize) {
   let running;
   function application() {
-    running ??= Promise.resolve().then(() => {
-      if (env.BLOGROLL_MIGRATION_DATABASE_URL !== undefined) {
-        console.error('Remove BLOGROLL_MIGRATION_DATABASE_URL from the Vercel Function environment. Supply it to the build only.');
-        return null;
-      }
-      return initialize();
-    }).catch(() => {
+    running ??= Promise.resolve().then(initialize).catch(() => {
       running = undefined;
       console.error('Vercel database is unavailable. Check the deployment migration status.');
       return null;
