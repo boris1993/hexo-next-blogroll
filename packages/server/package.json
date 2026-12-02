@@ -7,9 +7,7 @@
     "start": "node index.js",
     "test": "node --test",
     "build": "vite build admin --base=/admin/",
-    "db:migrate": "node scripts/db-migrate.js",
-    "vercel-build": "pnpm run build && node scripts/db-migrate.js --vercel",
-    "cloudflare:deploy": "pnpm run db:migrate --deploy && wrangler deploy --config cloudflare/wrangler.jsonc"
+    "db:migrate": "node scripts/db-migrate.js"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "7.3.1",

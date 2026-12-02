@@ -2,11 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "devCommand": null,
-  "buildCommand": "pnpm run vercel-build",
-  "outputDirectory": "admin/dist",
+  "buildCommand": "pnpm run build",
+  "outputDirectory": "dist",
   "functions": {
     "api/blogroll.mjs": {
-      "includeFiles": "admin/dist/**",
+      "includeFiles": "dist/**",
       "maxDuration": 60
     }
   },

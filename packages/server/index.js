@@ -5,9 +5,11 @@ import { BlockList, isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import { once } from 'node:events';
 import { errorResponse, validateTransport } from './core/http.js';
-import { readAsset } from './assets.js';
+import { createAssetReader } from './assets.js';
 import { createApplication } from './core/application.js';
 import { migrateDatabase } from './scripts/db-migrate.js';
+
+const readAsset = createAssetReader(new URL('./admin/dist/', import.meta.url));
 
 export function nodeRequestURL(env) {
   const loopback = new BlockList();

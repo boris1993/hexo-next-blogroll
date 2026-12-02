@@ -28,7 +28,7 @@ Local startup applies pending migrations and creates the installation keys. For 
 Build and run the image from the repository root. Put the server settings in an environment file and use a database address the container can reach.
 
 ```sh
-docker build -f packages/server/Dockerfile -t hexo-next-blogroll .
+docker build -f packages/server/docker/Dockerfile -t hexo-next-blogroll .
 docker run --rm --env-file .env -e NODE_ENV=development -p 127.0.0.1:3000:3000 hexo-next-blogroll
 ```
 
@@ -54,7 +54,7 @@ location / {
 
 ### Vercel
 
-Set the project root to `packages/server` and choose Node 24.x. Under **Settings → Environment Variables**, enable **Automatically expose System Environment Variables** and add `ENABLE_EXPERIMENTAL_COREPACK=1`. Set `DATABASE_URL` to the limited application account, then add `TURNSTILE_SECRET_KEY` and a random `CRON_SECRET`. The server uses `CRON_SECRET` to authorize daily cleanup. Set the Preview `DATABASE_URL` to a separate database and initialize it with `pnpm --dir packages/server db:migrate` using its migration account. [Vercel configuration](packages/server/vercel.json) · [Vercel build settings](https://vercel.com/docs/builds/configure-a-build#corepack)
+Under **Settings → Build and Deployment**, set **Root Directory** to `packages/server/vercel`, enable **Include source files outside of the Root Directory in the Build Step**, and choose Node 24.x. The wrapper's configuration supplies the build command. Clear any previous Build Command or Output Directory override. Under **Settings → Environment Variables**, enable **Automatically expose System Environment Variables** and add `ENABLE_EXPERIMENTAL_COREPACK=1`. Set `DATABASE_URL` to the limited application account, then add `TURNSTILE_SECRET_KEY` and a random `CRON_SECRET`. The server uses `CRON_SECRET` to authorize daily cleanup. Set the Preview `DATABASE_URL` to a separate database and initialize it with `pnpm --dir packages/server db:migrate` from the repository root using its migration account. [Vercel configuration](packages/server/vercel/vercel.json) · [Vercel monorepo settings](https://vercel.com/docs/monorepos/monorepo-faq#can-i-share-source-files-between-projects-are-shared-packages-supported) · [Vercel build settings](https://vercel.com/docs/builds/configure-a-build#corepack)
 
 The production build runs `db:migrate` with `BLOGROLL_MIGRATION_DATABASE_URL`, the migration account's direct connection. Vercel exposes ordinary project secrets to Functions too. For Git releases, use the production build hook with a source that injects this variable only into the build. If your project uses dashboard variables alone, run the following from a linked checkout or a protected CI job with the variable supplied by its secret store. Use this as the production release entry point so each commit triggers one production deployment. [Vercel environment variables](https://vercel.com/docs/environment-variables) · [Vercel build-only CLI variables](https://vercel.com/docs/cli/deploy#build-env)
 
@@ -72,13 +72,13 @@ Connect the Git repository and open **Settings → Build**. Set these values for
 
 | Setting | Value |
 | --- | --- |
-| Root directory | `packages/server` |
-| Build command | `pnpm run build` |
-| Deploy command | `pnpm run cloudflare:deploy` |
+| Root directory | `packages/server/cloudflare` |
+| Build command | `pnpm --dir .. run build` |
+| Deploy command | `sh deploy.sh` |
 | Build variable | `NODE_VERSION=24.22.1` |
 | Build secret | `BLOGROLL_MIGRATION_DATABASE_URL`, the migration account's direct connection |
 
-The deploy command runs the migration before uploading the Worker. If migration fails, open the deployment's **Build logs** in Cloudflare. For previews, initialize a separate database and put its Hyperdrive ID in `previews.hyperdrive`. Set the Preview Command to `pnpm exec wrangler preview --config cloudflare/wrangler.jsonc` and keep production migration credentials scoped to production builds. [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
+The deploy command runs the migration before uploading the Worker. If migration fails, open the deployment's **Build logs** in Cloudflare. For previews, initialize a separate database and put its Hyperdrive ID in `previews.hyperdrive`. Set the Preview Command to `pnpm --dir .. exec wrangler preview --config cloudflare/wrangler.jsonc` and keep production migration credentials scoped to production builds. [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
 
 ## Connect a NexT site
 

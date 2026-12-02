@@ -248,12 +248,13 @@ Use Drizzle for database queries, transactions, and migrations. For a structure 
 Apply reviewed migrations with `db:migrate` using a direct database connection. Docker and local Node run migrations at startup by default. Vercel and Cloudflare run them as part of the production release. Cloud runtimes check database readiness using their application account.
 After the first release, keep deployment-time migrations compatible with the previous running version. Remove old columns in a later release after the previous version is gone.
 
-Server should be able to be deployed on various platforms, including self-hosted Docker, Vercel, and CloudFlare Worker.
-Can build wrapper if needed. For example:
-- `server/core` contains the core implementation
-- `server/vercel` contains the Vercel wrapper
-- `server/cloudflare` for Cloudflare Worker with external database
-- `server/cloudflare-d1` for Cloudflare Worker with D1 database binding
+Keep platform-specific entry points, configuration, and release scripts in the corresponding wrapper under `packages/server/`.
+
+- `docker/` holds the Dockerfile and its matching ignore file. Build from the repository root.
+- `vercel/` is the Vercel project root and holds its configuration and `api/` entry point.
+- `cloudflare/` is the Workers Builds root and holds its Wrangler configuration, Worker entry point, and production deploy script.
+
+Keep the application core, admin sources, and database migrations shared. See the [deployment guide](README.md) for each platform's root and commands.
 
 ## Testing
 

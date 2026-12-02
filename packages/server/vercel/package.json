@@ -1,0 +1,12 @@
+{
+  "name": "@boris1993/hexo-next-blogroll-vercel",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "build": "pnpm --dir .. run build --outDir ../vercel/dist --emptyOutDir && pnpm --dir .. db:migrate --vercel"
+  },
+  "dependencies": {
+    "@boris1993/hexo-next-blogroll-server": "workspace:*"
+  }
+}
