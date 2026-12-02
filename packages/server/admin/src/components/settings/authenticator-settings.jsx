@@ -7,14 +7,18 @@ import { Button, HStack, Panel, Tag, VStack } from 'rsuite';
 import { request, settings } from '../../api/client.js';
 import { Feedback, onForm, Submit, TotpField } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
+import { SettingsPlaceholder } from './settings-placeholder.jsx';
 
-export function AuthenticatorSettings({ initialEnabled, replacement }) {
+export function AuthenticatorSettings({ account }) {
   const { t } = useTranslation();
   const action = useAction();
-  const [enabled, setEnabled] = useState(initialEnabled);
+  const [updatedEnabled, setEnabled] = useState(null);
   const [flow, setFlow] = useState(null);
-  const [code, setCode] = useState(replacement);
+  const [updatedCode, setCode] = useState();
   const [disabling, setDisabling] = useState(false);
+  const enabled = updatedEnabled ?? account.data?.totpEnabled;
+  const replacement = account.data?.replacement;
+  const code = updatedCode === undefined ? replacement : updatedCode;
   const path = settings + '/totp/';
 
   async function readCode(method) {
@@ -23,8 +27,12 @@ export function AuthenticatorSettings({ initialEnabled, replacement }) {
   }
 
   return <Panel as="section" bordered id="authenticator">
-    <HStack justify="space-between" wrap mb="0.75rem"><h2>{t('authenticator')}</h2><Tag>{enabled ? t('enabled') : t('disabled')}</Tag></HStack>
-    {!enabled && !flow && <Button id="setup-totp" disabled={action.busy} onClick={() => action.run(async () => {
+    <HStack justify="space-between" wrap mb="0.75rem">
+      <h2>{t('authenticator')}</h2>
+      {account.data && <Tag>{enabled ? t('enabled') : t('disabled')}</Tag>}
+    </HStack>
+    {!account.data && !account.error && <SettingsPlaceholder />}
+    {account.data && !enabled && !flow && <Button id="setup-totp" disabled={action.busy} onClick={() => action.run(async () => {
       setFlow(await request(path + 'setup', 'POST', {}));
     })}>{t('setup')}</Button>}
     {flow && <form id="confirm-totp" method="post" onSubmit={onForm(({ totpCode }) => action.run(async () => {

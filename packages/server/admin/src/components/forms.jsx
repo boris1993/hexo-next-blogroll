@@ -32,8 +32,8 @@ export function TotpField(props) {
     inputMode="numeric" pattern="[0-9]{6}" maxLength={6} {...props} />;
 }
 
-export function Submit({ children, busy, block }) {
-  return <Button appearance="primary" type="submit" loading={busy} block={block}>{children}</Button>;
+export function Submit({ children, busy, block, disabled }) {
+  return <Button appearance="primary" type="submit" loading={busy} block={block} disabled={disabled}>{children}</Button>;
 }
 
 export function onForm(action) {

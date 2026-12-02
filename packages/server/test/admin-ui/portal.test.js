@@ -332,7 +332,48 @@ test('login resubmits the autofilled password with exactly one factor and opens 
   assert.equal(navigated, '/admin/settings#replacement-code');
 });
 
-test('a network failure can be retried and a recovery login shows the newly issued code', async t => {
+for (const first of ['account', 'passkeys']) {
+  test('settings render ' + first + ' while the other request is still loading', async t => {
+    const account = Promise.withResolvers();
+    const keys = Promise.withResolvers();
+    mockApi(t, path => {
+      if (path === settings) return account.promise;
+      if (path === settings + '/passkeys') return keys.promise;
+      return [200, []];
+    });
+    const finishAccount = () => account.resolve([200, { username: 'owner', totpEnabled: false, webhooksEnabled: false }]);
+    const finishPasskeys = () => keys.resolve([200, [{ id: 1, name: 'Laptop' }]]);
+    await open('/admin/settings');
+    const placeholders = () => document.querySelectorAll('main .rs-placeholder-paragraph');
+    assert.equal(placeholders().length, 4);
+    assert.ok([...placeholders()].every(placeholder => placeholder.parentElement.textContent === messages('en').loading));
+    assert.ok(select('#show-secret'));
+    assert.ok(select('#webhook-form'));
+    assert.equal(select('#webhooks-enabled'), null);
+    const passwordForm = select('#password-form');
+    const passkeyForm = select('#passkey-form');
+    assert.ok(passwordForm.querySelector('button[type=submit]').disabled);
+    assert.ok(passkeyForm.querySelector('button[type=submit]').disabled);
+    passwordForm.elements.currentPassword.value = 'password draft';
+    passkeyForm.elements.name.value = 'Passkey draft';
+
+    await act(first === 'account' ? finishAccount : finishPasskeys);
+    assert.equal(placeholders().length, first === 'account' ? 1 : 3);
+    assert.equal(passwordForm.querySelector('button[type=submit]').disabled, first !== 'account');
+    assert.equal(passkeyForm.querySelector('button[type=submit]').disabled, first !== 'passkeys');
+
+    await act(first === 'account' ? finishPasskeys : finishAccount);
+    assert.equal(placeholders().length, 0);
+    assert.equal(select('#password-form'), passwordForm);
+    assert.equal(select('#passkey-form'), passkeyForm);
+    assert.equal(passwordForm.elements.currentPassword.value, 'password draft');
+    assert.equal(passkeyForm.elements.name.value, 'Passkey draft');
+    assert.ok(select('#setup-totp'));
+    assert.match(select('.passkeys').textContent, /Laptop/);
+  });
+}
+
+test('retrying a failed Passkey list preserves the recovery code shown after login', async t => {
   let attempts = 0;
   mockApi(t, path => {
     if (path.endsWith('/passkeys') && !attempts++) throw new Error('offline');
@@ -343,9 +384,13 @@ test('a network failure can be retried and a recovery login shows the newly issu
     return [200, { recoveryCode: 'replacement' }];
   });
   await open('/admin/settings#replacement-code');
+  assert.equal(select('#recovery-code').textContent, 'replacement');
   assert.equal(select('[role=alert]').textContent, messages('en').requestError);
+  const settingsRequests = calls.filter(call => call.path === settings).length;
   const retry = [...document.querySelectorAll('main button')].find(button => button.textContent === messages('en').retry);
   await act(() => retry.click());
+  assert.equal(calls.filter(call => call.path === settings).length, settingsRequests);
+  assert.ok(select('#passkey-form'));
   assert.equal(select('#recovery-code').textContent, 'replacement');
   assert.equal(select('.recovery p').textContent, messages('en').rotated);
 });
@@ -793,6 +838,38 @@ function mockDeployment(t, options = {}) {
   });
   return state;
 }
+
+test('a slow or failed Webhook list loads and retries independently of its switch and the other settings', async t => {
+  const first = Promise.withResolvers();
+  const retry = Promise.withResolvers();
+  const state = mockDeployment(t, { enabled: true, readTargets: () => first.promise });
+  await open('/admin/settings');
+  const placeholder = '#webhook-settings .rs-placeholder-paragraph';
+  assert.ok(select(placeholder));
+  assert.ok(select('#webhooks-enabled').checked);
+  assert.ok(select('#password-form'));
+  assert.ok(select('#passkey-form'));
+  const form = select('#webhook-form');
+  assert.ok(form.querySelector('button[type=submit]').disabled);
+  form.elements.name.value = 'Webhook draft';
+  assert.equal(select('#deploy-now').disabled, true);
+
+  await act(() => first.reject(new Error('offline')));
+  assert.equal(select('#webhook-settings [role=alert]').textContent, messages('en').webhookLoadFailed);
+  const accountRequests = calls.filter(call => call.path === settings).length;
+  state.readTargets = () => retry.promise;
+  await click('#webhook-settings button');
+  assert.ok(select(placeholder));
+  assert.ok(select('#webhooks-enabled').checked);
+  assert.equal(calls.filter(call => call.path === settings).length, accountRequests);
+  await act(() => retry.resolve([200, [{ id: 1, name: 'Pages', hostname: 'example.test' }]]));
+  assert.equal(select(placeholder), null);
+  assert.match(select('.webhook-list').textContent, /Pages/);
+  assert.equal(select('#webhook-form'), form);
+  assert.equal(form.elements.name.value, 'Webhook draft');
+  assert.equal(form.querySelector('button[type=submit]').disabled, false);
+  assert.equal(select('#deploy-now').disabled, false);
+});
 
 test('webhook settings preserve URL secrets on rename and disable deployment when the last target is removed', async t => {
   const state = mockDeployment(t);
