@@ -3,12 +3,16 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Panel } from 'rsuite';
-import { request, settings } from '../../api/client.js';
+import { request, session, settings } from '../../api/client.js';
 import { Feedback, Field, newPasswordRules, onForm, Submit } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
+import { useSettingsRequest } from '../../hooks/use-settings-request.js';
 
-export function PasswordSettings({ username }) {
+const loadSession = () => request(session);
+
+export function PasswordSettings() {
   const { t } = useTranslation();
+  const { data } = useSettingsRequest(loadSession);
   const action = useAction();
   return <Panel as="section" bordered>
     <h2>{t('changePassword')}</h2>
@@ -18,7 +22,7 @@ export function PasswordSettings({ username }) {
       form.reset();
       return 'passwordChanged';
     }))}>
-      <input type="text" name="username" autoComplete="username" value={username ?? ''} readOnly hidden />
+      <input type="text" name="username" autoComplete="username" value={data?.username ?? ''} readOnly hidden />
       <Field name="currentPassword" type="password" label={t('currentPassword')} autoComplete="current-password" />
       <Field name="newPassword" type="password" label={t('newPassword')} {...newPasswordRules} hint={t('passwordHint')} title={t('passwordHint')} />
       <Feedback message={action.message} />

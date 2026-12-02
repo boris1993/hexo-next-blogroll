@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, HStack, List, Message, Panel, Text, Toggle, VStack } from 'rsuite';
-import { request, settings, webhooks } from '../../api/client.js';
+import { request, webhooks, webhookStatus } from '../../api/client.js';
 import { Feedback, Field, onForm, Submit } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
 import { SettingsPlaceholder } from './settings-placeholder.jsx';
@@ -17,6 +17,7 @@ export function WebhookSettings({ deployment }) {
   const { t } = useTranslation();
   const { enabled, targets, refresh } = deployment;
   const action = useAction();
+  const switchAction = useAction();
   const [editing, setEditing] = useState(null);
 
   function save({ name, url }, form) {
@@ -39,11 +40,12 @@ export function WebhookSettings({ deployment }) {
     <VStack align="stretch" spacing="1rem">
       {enabled.failed ? <WebhookLoadError retry={() => refresh(['enabled'])} />
         : enabled.data === undefined ? <SettingsPlaceholder rows={1} />
-          : <Toggle id="webhooks-enabled" self="flex-start" checked={enabled.data} disabled={action.busy}
-            onChange={nextEnabled => action.run(async () => {
-              await request(settings + '/webhooks', 'PATCH', { webhooksEnabled: nextEnabled });
+          : <Toggle id="webhooks-enabled" self="flex-start" checked={enabled.data} disabled={switchAction.busy}
+            onChange={nextEnabled => switchAction.run(async () => {
+              await request(webhookStatus, 'PATCH', { webhooksEnabled: nextEnabled });
               await refresh(['enabled']);
             })}>{t('webhooksEnabled')}</Toggle>}
+      <Feedback message={switchAction.message} />
       {targets.failed ? <WebhookLoadError retry={() => refresh(['targets'])} />
         : !targets.data ? <SettingsPlaceholder rows={3} /> : <>
           {enabled.data && !targets.data.length && <Message id="webhook-warning" type="warning" role="status">{t('noTargets')}</Message>}

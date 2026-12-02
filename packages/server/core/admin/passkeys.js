@@ -3,9 +3,9 @@
 import { and, eq } from 'drizzle-orm';
 import { isIP } from 'node:net';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
-import { HttpError } from '../http.js';
+import { noContent, HttpError } from '../http.js';
 import { newFlow, boundFlow } from './flows.js';
-import { decodeId, digest, opaque, cookie, cookieToken, invalidFlow, invalidCredentials, textField } from './security.js';
+import { decodeId, digest, opaque, cookie, cookieToken, invalidFlow, invalidCredentials, notFound, textField } from './security.js';
 
 const flowCookie = 'blogroll_flow';
 
@@ -32,7 +32,7 @@ export async function passkeyOptions(ctx, enrollment) {
   return result;
 }
 
-export async function registerPasskey(ctx, body) {
+async function registerPasskey(ctx, body) {
   const { orm, schema: { passkeys, authFlows }, session, now, origin } = ctx;
   const name = textField(body, 'name', 1, 32768, true);
   const flow = await boundFlow(ctx, 'passkey_register', body.flowId, session, null, now);
@@ -87,4 +87,22 @@ export async function authenticatePasskey(ctx, body) {
   await orm.update(passkeys).set({ signCount: BigInt(newCounter), backupState: credentialBackedUp }).where(eq(passkeys.id, key.id));
   await orm.delete(authFlows).where(eq(authFlows.flowId, flow.flowId));
   return cookie(flowCookie, '', origin, 0);
+}
+
+export async function passkeySettings(ctx, route, body) {
+  const { orm, schema: { passkeys } } = ctx;
+  if (route === 'GET /passkeys') {
+    return Response.json(await orm.select({ id: passkeys.id, name: passkeys.name }).from(passkeys).orderBy(passkeys.id));
+  }
+  if (route === 'POST /passkeys/options') return passkeyOptions(ctx, true);
+  if (route === 'POST /passkeys') return registerPasskey(ctx, body);
+  if (/^DELETE \/passkeys\/[1-9]\d*$/.test(route)) {
+    const id = Number(route.split('/').at(-1));
+    if (!Number.isSafeInteger(id) || id > 2147483647) throw notFound();
+    const [key] = await orm.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, id));
+    if (!key) throw notFound();
+    await orm.delete(passkeys).where(eq(passkeys.id, id));
+    return noContent();
+  }
+  throw notFound();
 }

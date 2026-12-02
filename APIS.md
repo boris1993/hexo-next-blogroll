@@ -247,30 +247,26 @@ The manual deploy button uses the same endpoint.
 
 ## Account settings
 
-The service initializes the TOTP encryption key automatically and shares it between instances through the database.
+All routes in this section are relative to `/api/admin/v1`. Read the signed-in username from `GET /session`.
 
-All routes in this section are relative to `/api/admin/v1`.
-Successful WebAuthn options responses have the shape `{"flowId":"…","publicKey":{…}}`.
-Use the WebAuthn JSON structures with unpadded base64url for binary fields.
-Flows expire after five minutes, are single-use, and bind to their purpose and initiating session (or browser for login).
-Verify the challenge, expected origin, RP ID, user verification and credential ownership.
-[WebAuthn registration and authentication](https://www.w3.org/TR/webauthn-3/#sctn-rp-operations)
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `GET /settings/build-secret` | No body | `200 {"secret":"…"}`. Reveals the current build secret to the authenticated admin. |
+| `POST /settings/build-secret/reset` | `{}` | `200 {"secret":"…"}`. Atomically replaces the current build secret. |
+| `PATCH /settings/password` | `currentPassword`, `newPassword` | `204`. Verify the current password, update its hash and revoke other sessions. |
 
-| Method and path                     | Request                                                                                               | Success                                                                                            |
-|-------------------------------------|-------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
-| `GET /settings`                     | No body                                                                                               | `200 {"username":"alice","totpEnabled":false,"webhooksEnabled":false}`                             |
-| `GET /settings/build-secret`        | No body                                                                                               | `200 {"secret":"…"}`. Reveals the current build secret to the authenticated admin. |
-| `POST /settings/build-secret/reset` | `{}`                                                                                                  | `200 {"secret":"…"}`. Atomically replaces the current build secret. |
-| `PATCH /settings/password`          | `currentPassword`, `newPassword`                                                                      | `204`. Verify the current password, update its hash and revoke other sessions.                     |
-| `POST /settings/totp/setup`         | `{}`                                                                                                  | `200` with `flowId` and `otpauthUri` for a QR code or manual entry. Enrollment is pending.         |
-| `POST /settings/totp/confirm`       | `flowId`, `totpCode`                                                                                  | `200 {"recoveryCode":"…"}`. Verify the code, activate TOTP and issue one recovery code atomically. |
-| `POST /settings/totp/disable`       | `{"totpCode":"123456"}`                                                                               | `204`. Verify the current TOTP code and remove the enrollment and recovery code atomically.         |
-| `GET /settings/totp/recovery-code`  | No body                                                                                               | `200 {"recoveryCode":"…"}`                                                                         |
-| `POST /settings/totp/recovery-code` | `{}`                                                                                                  | `200 {"recoveryCode":"…"}`. Replace the previous code.                                             |
-| `GET /settings/passkeys`            | No body                                                                                               | `200` with an array of `{"id":3,"name":"Laptop"}` objects.                                         |
-| `POST /settings/passkeys/options`   | `{}`                                                                                                  | `200` with `flowId` and WebAuthn `publicKey` creation options.                                     |
-| `POST /settings/passkeys`           | `flowId`, nonempty `name`, `credential` from `navigator.credentials.create` in registration JSON form | `201 {"id":3,"name":"Laptop"}`                                                                     |
-| `DELETE /settings/passkeys/{ID}`    | No body                                                                                               | `204`                                                                                              |
+## TOTP management
+
+All routes in this section are relative to `/api/admin/v1`. The service initializes the TOTP encryption key automatically and shares it between instances through the database.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `GET /totp` | No body | `200 {"totpEnabled":false}`. Returns the current enrollment status. |
+| `POST /totp/setup` | `{}` | `200` with `flowId` and `otpauthUri` for a QR code or manual entry. Enrollment is pending. |
+| `POST /totp/confirm` | `flowId`, `totpCode` | `200 {"recoveryCode":"…"}`. Verify the code, activate TOTP and issue one recovery code atomically. |
+| `POST /totp/disable` | `{"totpCode":"123456"}` | `204`. Verify the current TOTP code and remove the enrollment and recovery code atomically. |
+| `GET /totp/recovery-code` | No body | `200 {"recoveryCode":"…"}` |
+| `POST /totp/recovery-code` | `{}` | `200 {"recoveryCode":"…"}`. Replace the previous code. |
 
 Use six-digit TOTP with a 30-second time step and HMAC-SHA-1 for authenticator app compatibility.
 Accept at most one step of clock drift in either direction and consume each accepted step once.
@@ -282,8 +278,26 @@ An incorrect, expired or already used code returns `400 INVALID_TOTP`.
 On failure, keep the enrollment and recovery code.
 On success, also clear any pending TOTP setup for the admin.
 An invalid or expired enrollment flow returns `400 INVALID_FLOW`.
-An invalid confirmation code returns `400 INVALID_TOTP`. A duplicate passkey returns `409 PASSKEY_EXISTS`.
+An invalid confirmation code returns `400 INVALID_TOTP`.
 [TOTP specification](https://www.rfc-editor.org/rfc/rfc6238.html)
+
+## Passkey management
+
+All routes in this section are relative to `/api/admin/v1`.
+Successful WebAuthn options responses have the shape `{"flowId":"…","publicKey":{…}}`.
+Use the WebAuthn JSON structures with unpadded base64url for binary fields.
+Flows expire after five minutes, are single-use, and bind to their purpose and initiating session (or browser for login).
+Verify the challenge, expected origin, RP ID, user verification and credential ownership.
+[WebAuthn registration and authentication](https://www.w3.org/TR/webauthn-3/#sctn-rp-operations)
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `GET /passkeys` | No body | `200` with an array of `{"id":3,"name":"Laptop"}` objects. |
+| `POST /passkeys/options` | `{}` | `200` with `flowId` and WebAuthn `publicKey` creation options. |
+| `POST /passkeys` | `flowId`, nonempty `name`, `credential` from `navigator.credentials.create` in registration JSON form | `201 {"id":3,"name":"Laptop"}` |
+| `DELETE /passkeys/{ID}` | No body | `204` |
+
+A duplicate passkey returns `409 PASSKEY_EXISTS`.
 
 ## Deployment webhooks
 
@@ -295,14 +309,15 @@ A webhook has a nonempty display `name` and an absolute HTTPS `url` without user
 Preserve the path and query because they may carry a provider token.
 Webhook management responses identify a target by `id`, `name` and `hostname`, keeping the full URL server-side.
 
-| Method and path            | Request                                                                         | Success                                                                                          |
-|----------------------------|---------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
-| `PATCH /settings/webhooks` | `{"webhooksEnabled":true}`                                                      | `200 {"webhooksEnabled":true}`                                                                   |
-| `GET /webhooks`            | No body                                                                         | `200` with an array of `{"id":4,"name":"Publish blog","hostname":"deploy.example.com"}` objects. |
-| `POST /webhooks`           | `name`, `url`                                                                   | `201` with the created target summary.                                                           |
-| `PATCH /webhooks/{ID}`     | `name` and/or `url`                                                             | `200` with the updated summary. Omitted fields retain their values.                              |
-| `DELETE /webhooks/{ID}`    | No body                                                                         | `204`                                                                                            |
-| `POST /deploy`             | `{}`                                                                            | `200` with delivery results after all configured calls settle.                                   |
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `GET /webhooks/status` | No body | `200 {"webhooksEnabled":false}`. Returns the current switch value. |
+| `PATCH /webhooks/status` | `{"webhooksEnabled":true}` | `200 {"webhooksEnabled":true}` |
+| `GET /webhooks` | No body | `200` with an array of `{"id":4,"name":"Publish blog","hostname":"deploy.example.com"}` objects. |
+| `POST /webhooks` | `name`, `url` | `201` with the created target summary. |
+| `PATCH /webhooks/{ID}` | `name` and/or `url` | `200` with the updated summary. Omitted fields retain their values. |
+| `DELETE /webhooks/{ID}` | No body | `204` |
+| `POST /webhooks/deploy` | `{}` | `200` with delivery results after all configured calls settle. |
 
 Each deployment request accepts an empty JSON object and calls every target configured at the start of dispatch.
 If the switch is off, return `409 WEBHOOKS_DISABLED`.
@@ -342,7 +357,7 @@ Per-target failure codes are `HTTP_ERROR`, `TIMEOUT` and `NETWORK_ERROR`.
 The portal shows a success toast when all targets accept the trigger.
 On partial or total failure, the toast names the failed targets and uses each result code to select a plain-language message in the admin's language. Include any available HTTP status as a supporting detail.
 Keep the retry prompt open until the admin retries or dismisses it.
-Retry by sending `{}` to `POST /deploy` again.
+Retry by sending `{}` to `POST /webhooks/deploy` again.
 Each retry calls all currently configured targets, including targets that previously succeeded.
 A timeout can leave the remote outcome unknown.
 Webhook outcomes never roll back committed site changes.

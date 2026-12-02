@@ -157,7 +157,7 @@ It will provide the following versioned APIs:
 - `DELETE /api/admin/v1/site`: admin API for deleting sites in bulk.
 - `PATCH /api/admin/v1/site/restore/{ID}`: admin API for restoring a deleted site.
 - `PATCH /api/admin/v1/site/restore`: admin API for restoring deleted sites in bulk.
-- `POST /api/admin/v1/deploy`: admin API for manually triggering a deployment.
+- `POST /api/admin/v1/webhooks/deploy`: admin API for triggering a deployment.
 - `GET /api/admin/v1/sites?status={all,approved,pending,deleted}&page=1&limit=10`: admin API for listing all sites with filter and pagination.
 
 There are only 3 states for each blog link exchange request: approved, pending, deleted (also means rejected).
@@ -187,8 +187,9 @@ Support fuzzy search and filters for all live links, pending review, approved li
 Reset to page one on a search edit and fetch with the latest filters after 500 ms without input, including when the search is cleared. Wait for input method composition to finish before starting the timer. Apply any status change during that wait to the same request.
 Show an RSuite `Placeholder.Grid` with an accessible localized loading status while waiting for search input or a list response. Keep the search and status controls available while loading, and ignore responses for superseded requests.
 In the settings page, admin can update the password, setup or remove TOTP and Passkeys, and can manage the webhooks.
-Load the account settings, Passkey list, and Webhook list independently. Keep settings panels and forms visible. Use RSuite placeholders and localized loading status for pending data, and enable actions once their data is ready. Retry a failed section independently.
-Keep password changes available while account settings load. Use the username when available to support password-manager autofill.
+Keep TOTP, Passkey, and Webhook management under `/api/admin/v1/totp`, `/api/admin/v1/passkeys`, and `/api/admin/v1/webhooks` respectively, as defined in [APIS.md](APIS.md).
+Load TOTP status, the Passkey list, the Webhook switch, and the Webhook list independently. Keep settings panels and forms visible. Use RSuite placeholders and localized loading status for pending data, and enable dependent actions once their data is ready. Retry a failed section independently.
+Keep password changes available while the username loads from `GET /api/admin/v1/session`. Use the username when available to support password-manager autofill.
 Generate and persist independent installation-level keys for Hexo builds and TOTP encryption. Reuse them across restarts and replicas. Authenticated settings can reveal, copy and reset only the build key. A reset replaces it immediately and the interface explains how to update the build environment.
 Encrypt TOTP seeds with the installation key using AES-256-GCM. Protect database backups as sensitive data because they contain both the key and ciphertext.
 During authenticator setup, render the enrollment URI as a QR code in the browser above the manual setup key. Show both only while setup is in progress.

@@ -21,6 +21,18 @@ const { window } = dom;
 const { document } = window;
 const select = selector => document.querySelector(selector);
 const settings = '/api/admin/v1/settings';
+const session = '/api/admin/v1/session';
+const totp = '/api/admin/v1/totp';
+const passkeys = '/api/admin/v1/passkeys';
+const webhooks = '/api/admin/v1/webhooks';
+const webhookStatus = webhooks + '/status';
+const settingsResponses = {
+  [session]: [200, { username: 'owner' }],
+  [totp]: [200, { totpEnabled: false }],
+  [passkeys]: [200, []],
+  [webhooks]: [200, []],
+  [webhookStatus]: [200, { webhooksEnabled: false }],
+};
 let createRoot;
 let Portal;
 let root;
@@ -251,7 +263,7 @@ test('navigation, headings and browser titles match in all three languages', asy
 
 test('registration and password changes validate Unicode code points and preserve autofilled spaces', async t => {
   mockApi(t, (path, method) => {
-    if (method === 'GET') return path === settings ? [200, { username: 'owner' }] : [200, []];
+    if (method === 'GET') return settingsResponses[path];
     return [204];
   });
   for (const [route, form, name] of [
@@ -287,7 +299,7 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
       current = 'replacement-secret';
     }
     if (url.startsWith(path)) return [200, { secret: current }];
-    return [200, url === settings ? { username: 'owner' } : []];
+    return settingsResponses[url];
   });
   await open('/admin/settings');
   assert.equal(select('#build-secret'), null);
@@ -332,24 +344,27 @@ test('login resubmits the autofilled password with exactly one factor and opens 
   assert.equal(navigated, '/admin/settings#replacement-code');
 });
 
-for (const first of ['account', 'passkeys']) {
+for (const first of ['authenticator', 'passkeys']) {
   test('settings render ' + first + ' while the other request is still loading', async t => {
-    const account = Promise.withResolvers();
+    const identity = Promise.withResolvers();
+    const status = Promise.withResolvers();
     const keys = Promise.withResolvers();
-    mockApi(t, path => {
-      if (path === settings) return account.promise;
-      if (path === settings + '/passkeys') return keys.promise;
-      return [200, []];
+    mockApi(t, (path, method) => {
+      if (path === session) return identity.promise;
+      if (path === totp) return status.promise;
+      if (path === passkeys) return keys.promise;
+      if (path === settings + '/password' && method === 'PATCH') return [204];
+      return settingsResponses[path];
     });
-    const finishAccount = () => account.resolve([200, { username: 'owner', totpEnabled: false, webhooksEnabled: false }]);
+    const finishStatus = () => status.resolve([200, { totpEnabled: false }]);
     const finishPasskeys = () => keys.resolve([200, [{ id: 1, name: 'Laptop' }]]);
     await open('/admin/settings');
     const placeholders = () => document.querySelectorAll('main .rs-placeholder-paragraph');
-    assert.equal(placeholders().length, 3);
+    assert.equal(placeholders().length, 2);
     assert.ok([...placeholders()].every(placeholder => placeholder.parentElement.textContent === messages('en').loading));
     assert.ok(select('#show-secret'));
     assert.ok(select('#webhook-form'));
-    assert.equal(select('#webhooks-enabled'), null);
+    assert.equal(select('#webhooks-enabled').checked, false);
     const passwordForm = select('#password-form');
     const passkeyForm = select('#passkey-form');
     assert.equal(passwordForm.querySelector('button[type=submit]').disabled, false);
@@ -361,13 +376,15 @@ for (const first of ['account', 'passkeys']) {
     passwordForm.elements.currentPassword.value = 'password draft';
     passkeyForm.elements.name.value = 'Passkey draft';
 
-    await act(first === 'account' ? finishAccount : finishPasskeys);
-    assert.equal(placeholders().length, first === 'account' ? 1 : 2);
+    await act(first === 'authenticator' ? finishStatus : finishPasskeys);
+    assert.equal(placeholders().length, 1);
     assert.equal(passwordForm.querySelector('button[type=submit]').disabled, false);
     assert.equal(passkeyForm.querySelector('button[type=submit]').disabled, first !== 'passkeys');
 
-    await act(first === 'account' ? finishPasskeys : finishAccount);
+    await act(first === 'authenticator' ? finishPasskeys : finishStatus);
     assert.equal(placeholders().length, 0);
+    assert.notEqual(passwordForm.elements.username.value, 'owner');
+    await act(() => identity.resolve([200, { username: 'owner' }]));
     assert.equal(select('#password-form'), passwordForm);
     assert.equal(select('#passkey-form'), passkeyForm);
     assert.equal(passwordForm.elements.currentPassword.value, 'password draft');
@@ -375,27 +392,60 @@ for (const first of ['account', 'passkeys']) {
     assert.equal(passkeyForm.elements.name.value, 'Passkey draft');
     assert.ok(select('#setup-totp'));
     assert.match(select('.passkeys').textContent, /Laptop/);
+    assert.ok(calls.every(call => call.path !== settings));
   });
 }
 
 test('retrying a failed Passkey list preserves the recovery code shown after login', async t => {
   let attempts = 0;
   mockApi(t, path => {
-    if (path.endsWith('/passkeys') && !attempts++) throw new Error('offline');
-    if (path === settings) {
-      return [200, { username: 'owner', totpEnabled: true }];
-    }
-    if (path.endsWith('/passkeys') || path === '/api/admin/v1/webhooks') return [200, []];
-    return [200, { recoveryCode: 'replacement' }];
+    if (path === passkeys && !attempts++) throw new Error('offline');
+    if (path === totp) return [200, { totpEnabled: true }];
+    if (path === totp + '/recovery-code') return [200, { recoveryCode: 'replacement' }];
+    return settingsResponses[path];
   });
   await open('/admin/settings#replacement-code');
   assert.equal(select('#recovery-code').textContent, 'replacement');
   assert.equal(select('[role=alert]').textContent, messages('en').requestError);
-  const settingsRequests = calls.filter(call => call.path === settings).length;
   const retry = [...document.querySelectorAll('main button')].find(button => button.textContent === messages('en').retry);
   await act(() => retry.click());
-  assert.equal(calls.filter(call => call.path === settings).length, settingsRequests);
+  assert.deepEqual(calls.at(-1), { path: passkeys, method: 'GET', body: undefined });
+  assert.equal(calls.filter(call => call.path === totp).length, 1);
+  assert.equal(calls.filter(call => call.path === totp + '/recovery-code').length, 1);
   assert.ok(select('#passkey-form'));
+  assert.equal(select('#recovery-code').textContent, 'replacement');
+  assert.equal(select('.recovery p').textContent, messages('en').rotated);
+});
+
+test('authenticator status and the replacement recovery code can be retried independently', async t => {
+  const recoveryPath = totp + '/recovery-code';
+  const replacement = Promise.withResolvers();
+  let statusAttempts = 0;
+  let recoveryAttempts = 0;
+  mockApi(t, path => {
+    if (path === totp) {
+      if (!statusAttempts++) throw new Error('offline');
+      return [200, { totpEnabled: true }];
+    }
+    if (path === recoveryPath) return recoveryAttempts++ ? [200, { recoveryCode: 'replacement' }] : replacement.promise;
+    return settingsResponses[path];
+  });
+  await open('/admin/settings#replacement-code');
+  assert.equal(select('#authenticator [role=alert]').textContent, messages('en').requestError);
+  assert.equal(recoveryAttempts, 0);
+  assert.equal(select('#password-form [name=username]').value, 'owner');
+  assert.equal(select('#passkey-form [type=submit]').disabled, false);
+  assert.equal(select('#webhook-form [type=submit]').disabled, false);
+
+  await click('#authenticator button');
+  assert.deepEqual(calls.slice(-2).map(call => call.path), [totp, recoveryPath]);
+  assert.equal(select('#replacement-code [role=status]').textContent, messages('en').loading);
+  assert.equal(select('#begin-disable-totp').disabled, false);
+  await act(() => replacement.reject(new Error('offline')));
+  assert.equal(select('#replacement-code [role=alert]').textContent, messages('en').requestError);
+  await click('#replacement-code button');
+  assert.deepEqual(calls.at(-1), { path: recoveryPath, method: 'GET', body: undefined });
+  assert.equal(statusAttempts, 2);
   assert.equal(select('#recovery-code').textContent, 'replacement');
   assert.equal(select('.recovery p').textContent, messages('en').rotated);
 });
@@ -407,13 +457,13 @@ test('settings update the password, enroll an authenticator, replace the code an
   ];
   let setup = 0;
   mockApi(t, (path, method, body) => {
-    if (path === settings) return [200, { username: 'owner', totpEnabled: false }];
-    if (path.endsWith('/passkeys') || path === '/api/admin/v1/webhooks') return [200, []];
-    if (path.endsWith('/setup')) return [200, { flowId: 'flow-' + setup, otpauthUri: enrollment[setup++] }];
-    if (path.endsWith('/confirm')) return [200, { recoveryCode: 'first' }];
-    if (path.endsWith('/recovery-code')) return [200, { recoveryCode: 'second' }];
-    if (path.endsWith('/disable') && body.totpCode === '000000') return reject('INVALID_TOTP');
-    return [204];
+    if (method === 'GET') return settingsResponses[path];
+    if (path === totp + '/setup' && method === 'POST') return [200, { flowId: 'flow-' + setup, otpauthUri: enrollment[setup++] }];
+    if (path === totp + '/confirm' && method === 'POST') return [200, { recoveryCode: 'first' }];
+    if (path === totp + '/recovery-code' && method === 'POST') return [200, { recoveryCode: 'second' }];
+    if (path === totp + '/disable' && method === 'POST') return body.totpCode === '000000' ? reject('INVALID_TOTP') : [204];
+    if (path === settings + '/password' && method === 'PATCH') return [204];
+    assert.fail('Unexpected request ' + method + ' ' + path);
   });
   await open('/admin/settings');
   const passwords = { currentPassword: 'old password value', newPassword: 'new password value' };
@@ -462,10 +512,11 @@ test('passkey creation and assertion send their serialized browser credentials, 
     get: async options => { assert.equal(options.publicKey.challenge.byteLength, 1); return credential; },
   } });
   mockApi(t, (path, method) => {
-    if (path === settings) return [200, { username: 'owner', totpEnabled: false }];
-    if (path === '/api/admin/v1/webhooks') return [200, []];
-    if (path.endsWith('/options')) return [200, { flowId: 'key-flow', publicKey: { challenge: 'AQ', user: { id: 'AQ' } } }];
-    if (path.endsWith('/passkeys')) return method === 'GET' ? [200, []] : [201, { id: 1, name: 'Laptop' }];
+    if (method === 'GET') return settingsResponses[path];
+    if (path === passkeys + '/options' || path === '/api/v1/login/passkey/options') {
+      return [200, { flowId: 'key-flow', publicKey: { challenge: 'AQ', user: { id: 'AQ' } } }];
+    }
+    if (path === passkeys && method === 'POST') return [201, { id: 1, name: 'Laptop' }];
     if (path.endsWith('/login')) return [200, { username: 'owner' }];
     return [204];
   });
@@ -474,7 +525,7 @@ test('passkey creation and assertion send their serialized browser credentials, 
   assert.equal(calls.at(-1).body.credential.response.attestationObject, 'AQ');
   assert.equal(calls.at(-1).body.name, 'Laptop');
   await click('[aria-label="Remove Laptop"]');
-  assert.equal(calls.at(-1).method, 'DELETE');
+  assert.deepEqual(calls.at(-1), { path: passkeys + '/1', method: 'DELETE', body: undefined });
   assert.equal(select('.passkeys'), null);
   await click('#logout');
   assert.deepEqual(calls.at(-1), { path: '/api/v1/logout', method: 'POST', body: undefined });
@@ -500,9 +551,9 @@ test('a revoked session returns to login and an unavailable passkey leaves passw
 
 test('existing TOTP enrollment reveals its recovery code only when requested', async t => {
   mockApi(t, path => {
-    if (path === settings) return [200, { username: 'owner', totpEnabled: true }];
-    if (path.endsWith('/passkeys') || path === '/api/admin/v1/webhooks') return [200, []];
-    return [200, { recoveryCode: 'current-code' }];
+    if (path === totp) return [200, { totpEnabled: true }];
+    if (path === totp + '/recovery-code') return [200, { recoveryCode: 'current-code' }];
+    return settingsResponses[path];
   });
   await open('/admin/settings');
   assert.equal(select('#recovery-code'), null);
@@ -560,8 +611,7 @@ function list(sites, params) {
 
 function mockModeration(t, handle) {
   mockApi(t, (path, method, body) => {
-    if (path === settings) return [200, { username: 'owner', webhooksEnabled: false }];
-    if (path === '/api/admin/v1/webhooks') return [200, []];
+    if (settingsResponses[path]) return settingsResponses[path];
     return handle(path, method, body);
   });
 }
@@ -815,13 +865,18 @@ function mockDeployment(t, options = {}) {
   let nextId = 3;
   const state = { enabled: false, targets: [], dispatches: [], changed: true, ...options };
   mockApi(t, async (path, method, body) => {
-    if (path === settings) return [200, { username: 'owner', totpEnabled: false, webhooksEnabled: state.enabled }];
-    if (path === settings + '/passkeys') return [200, []];
-    if (path === settings + '/webhooks') {
-      state.enabled = body.webhooksEnabled;
+    if (path === webhookStatus) {
+      if (method === 'PATCH') state.enabled = body.webhooksEnabled;
+      if (method === 'GET' && state.readStatus) return state.readStatus();
       return [200, { webhooksEnabled: state.enabled }];
     }
-    if (path.startsWith('/api/admin/v1/webhooks')) {
+    if (path === webhooks + '/deploy') {
+      assert.equal(method, 'POST');
+      assert.deepEqual(body, {});
+      state.dispatches.push(state.targets.map(item => item.id));
+      return state.deliver ? state.deliver() : [200, { results: state.targets.map(target => ({ ...target, ok: true, httpStatus: 202 })) }];
+    }
+    if (path === webhooks || path.startsWith(webhooks + '/')) {
       if (method === 'GET') return state.readTargets ? state.readTargets() : [200, state.targets];
       const id = Number(path.split('/').at(-1));
       if (method === 'DELETE') {
@@ -836,10 +891,7 @@ function mockDeployment(t, options = {}) {
     if (path.startsWith('/api/admin/v1/sites?')) return [200, { items: sampleSites, total: 3 }];
     if (path.startsWith('/api/admin/v1/site/')) return [200, { changedCount: Number(state.changed), approvedListChanged: state.changed }];
     if (path === '/api/v1/logout') return [204];
-    assert.equal(path, '/api/admin/v1/deploy');
-    assert.deepEqual(body, {});
-    state.dispatches.push(state.targets.map(item => item.id));
-    return state.deliver ? state.deliver() : [200, { results: state.targets.map(target => ({ ...target, ok: true, httpStatus: 202 })) }];
+    return settingsResponses[path];
   });
   return state;
 }
@@ -861,12 +913,12 @@ test('a slow or failed Webhook list loads and retries independently of its switc
 
   await act(() => first.reject(new Error('offline')));
   assert.equal(select('#webhook-settings [role=alert]').textContent, messages('en').webhookLoadFailed);
-  const accountRequests = calls.filter(call => call.path === settings).length;
   state.readTargets = () => retry.promise;
   await click('#webhook-settings button');
   assert.ok(select(placeholder));
   assert.ok(select('#webhooks-enabled').checked);
-  assert.equal(calls.filter(call => call.path === settings).length, accountRequests);
+  assert.deepEqual(calls.at(-1), { path: webhooks, method: 'GET', body: undefined });
+  assert.equal(calls.filter(call => call.path === webhookStatus).length, 1);
   await act(() => retry.resolve([200, [{ id: 1, name: 'Pages', hostname: 'example.test' }]]));
   assert.equal(select(placeholder), null);
   assert.match(select('.webhook-list').textContent, /Pages/);
@@ -874,6 +926,34 @@ test('a slow or failed Webhook list loads and retries independently of its switc
   assert.equal(form.elements.name.value, 'Webhook draft');
   assert.equal(form.querySelector('button[type=submit]').disabled, false);
   assert.equal(select('#deploy-now').disabled, false);
+});
+
+test('a failed Webhook switch retries independently and can be changed while a target write is in progress', async t => {
+  const write = Promise.withResolvers();
+  const state = mockDeployment(t, {
+    enabled: true,
+    readStatus: () => { throw new Error('offline'); },
+    writeTarget: () => write.promise,
+  });
+  await open('/admin/settings');
+  assert.equal(select('#webhook-settings [role=alert]').textContent, messages('en').webhookLoadFailed);
+  assert.equal(select('#webhooks-enabled'), null);
+  assert.equal(select('#webhook-form [type=submit]').disabled, false);
+  await submit('#webhook-form', { name: 'Pages', url: 'https://example.test/hook' });
+  assert.equal(select('#webhook-form [type=submit]').getAttribute('data-loading'), 'true');
+
+  state.readStatus = null;
+  const listRequests = calls.filter(({ path, method }) => path === webhooks && method === 'GET').length;
+  await click('#webhook-settings button');
+  assert.deepEqual(calls.at(-1), { path: webhookStatus, method: 'GET', body: undefined });
+  assert.equal(calls.filter(({ path, method }) => path === webhooks && method === 'GET').length, listRequests);
+  assert.equal(select('#webhooks-enabled').checked, true);
+  assert.equal(select('#webhooks-enabled').disabled, false);
+  await click('#webhooks-enabled');
+  assert.deepEqual(calls.at(-2), { path: webhookStatus, method: 'PATCH', body: { webhooksEnabled: false } });
+  assert.equal(select('#webhooks-enabled').checked, false);
+  await act(() => write.resolve([201, state.targets[0]]));
+  assert.match(select('.webhook-list').textContent, /Pages/);
 });
 
 test('webhook settings preserve URL secrets on rename and disable deployment when the last target is removed', async t => {

@@ -23,11 +23,15 @@ export async function request(path, method = 'GET', data) {
 }
 
 export const settings = '/api/admin/v1/settings';
+export const session = '/api/admin/v1/session';
+export const totp = '/api/admin/v1/totp';
+export const passkeys = '/api/admin/v1/passkeys';
 export const webhooks = '/api/admin/v1/webhooks';
+export const webhookStatus = webhooks + '/status';
 
 export async function passkey(name) {
   const registering = name !== undefined;
-  const path = registering ? settings + '/passkeys' : '/api/v1/login/passkey';
+  const path = registering ? passkeys : '/api/v1/login/passkey';
   const { flowId, publicKey } = await request(path + '/options', 'POST', {});
   let credential;
   try {

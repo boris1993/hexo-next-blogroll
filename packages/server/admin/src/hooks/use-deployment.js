@@ -1,10 +1,10 @@
 'use strict';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { request, settings, webhooks } from '../api/client.js';
+import { request, webhooks, webhookStatus } from '../api/client.js';
 
 const loadConfig = {
-  enabled: async () => Boolean((await request(settings)).webhooksEnabled),
+  enabled: async () => (await request(webhookStatus)).webhooksEnabled,
   targets: () => request(webhooks),
 };
 
@@ -55,7 +55,7 @@ export function useDeployment() {
     setOutcome(null);
     setBusy(true);
     try {
-      const { results } = await request('/api/admin/v1/deploy', 'POST', {});
+      const { results } = await request(webhooks + '/deploy', 'POST', {});
       const failures = results.filter(target => !target.ok);
       setOutcome(failures.length ? { kind: 'retry', failures } : { kind: 'success' });
     } catch (error) {

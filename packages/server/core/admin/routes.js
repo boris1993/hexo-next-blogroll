@@ -2,11 +2,12 @@
 
 import { and, eq, gt } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
-import { HttpError, readJson, invalidField } from '../http.js';
+import { noContent, HttpError, readJson, invalidField } from '../http.js';
 import { webhookSettings, deploymentTargets, dispatch } from './webhooks.js';
 import { listSites, moderationTargets, moderateSites } from './moderation.js';
-import { accountSettings, noContent, passwordLogin } from './account.js';
-import { authenticatePasskey, passkeyOptions } from './passkeys.js';
+import { accountSettings, passwordLogin } from './account.js';
+import { authenticatePasskey, passkeyOptions, passkeySettings } from './passkeys.js';
+import { totpSettings } from './totp.js';
 import { cookie, cookieToken, digest, hashPassword, invalidCredentials, notFound, opaque, textField, newPassword } from './security.js';
 
 const ttl = 30 * 60 * 1000;
@@ -143,11 +144,11 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
       try {
         return await orm.transaction(async nested => {
           const action = { ...ctx, orm: nested };
-          if (endpoint === '/deploy' && method === 'POST') {
+          if (endpoint === '/webhooks/deploy' && method === 'POST') {
             deployment = await deploymentTargets(action, body);
             return;
           }
-          if (endpoint === '/settings/webhooks' || endpoint === '/webhooks' || endpoint.startsWith('/webhooks/')) {
+          if (endpoint === '/webhooks' || endpoint.startsWith('/webhooks/')) {
             return await webhookSettings(action, method, endpoint, body);
           }
           if (method === 'GET' && endpoint === '/sites') return await listSites(action);
@@ -156,7 +157,11 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
             publishedChanged = outcome.approvedListChanged;
             return Response.json(outcome);
           }
-          return await accountSettings(action, method + ' ' + endpoint, body);
+          const route = method + ' ' + endpoint;
+          if (endpoint === '/totp' || endpoint.startsWith('/totp/')) return totpSettings(action, route, body);
+          if (endpoint === '/passkeys' || endpoint.startsWith('/passkeys/')) return passkeySettings(action, route, body);
+          if (endpoint.startsWith('/settings/')) return accountSettings(action, route, body);
+          throw notFound();
         });
       } catch (error) {
         if (!(error instanceof HttpError)) throw error;

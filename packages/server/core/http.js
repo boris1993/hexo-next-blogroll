@@ -1,5 +1,7 @@
 'use strict';
 
+export const noContent = () => new Response(null, { status: 204 });
+
 export class HttpError extends Error {
   constructor(status, code, message, field) {
     super(message);

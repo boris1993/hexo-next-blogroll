@@ -50,20 +50,22 @@ for (const type of ['MYSQL', 'PG']) {
       const { error } = await json(promise, status);
       assert.equal(error.code, code);
     }
-    const deploy = () => request('POST', '/deploy', {});
-    const enable = on => request('PATCH', '/settings/webhooks', { webhooksEnabled: on });
+    const deploy = () => request('POST', '/webhooks/deploy', {});
+    const enable = on => request('PATCH', '/webhooks/status', { webhooksEnabled: on });
     const create = (name, url) => request('POST', '/webhooks', { name, url });
     const pending = Promise.withResolvers();
     try {
       await db.query("INSERT INTO admins (id, username, password_hash, webauthn_user_handle) VALUES (1,'owner','unused',?)", [randomBytes(32)]);
       await db.query('INSERT INTO admin_sessions (admin_id, token_hash, expires_at) VALUES (1,?,?)', [digest(token), new Date(Date.now() + 60000)]);
-      await error(request('POST', '/deploy', {}, { ...headers, cookie: '' }), 401, 'UNAUTHENTICATED');
-      await error(request('POST', '/deploy', {}, { ...headers, origin: 'https://other.example' }), 403, 'ORIGIN_DENIED');
+      await error(request('POST', '/webhooks/deploy', {}, { ...headers, cookie: '' }), 401, 'UNAUTHENTICATED');
+      await error(request('POST', '/webhooks/deploy', {}, { ...headers, origin: 'https://other.example' }), 403, 'ORIGIN_DENIED');
+      assert.deepEqual(await json(request('GET', '/webhooks/status')), { webhooksEnabled: false });
       await error(deploy(), 409, 'WEBHOOKS_DISABLED');
       await error(enable('yes'), 400, 'INVALID_FIELD');
       assert.deepEqual(await json(enable(true)), { webhooksEnabled: true });
+      assert.deepEqual(await json(request('GET', '/webhooks/status')), { webhooksEnabled: true });
       await error(deploy(), 409, 'NO_WEBHOOKS');
-      await error(request('POST', '/deploy', { id: 1 }), 400, 'INVALID_FIELD');
+      await error(request('POST', '/webhooks/deploy', { id: 1 }), 400, 'INVALID_FIELD');
       for (const url of ['http://hooks.example', 'https://me:p@hooks.example', 'https://@hooks.example',
         'https://hooks.example/path#', 'https://hooks.example/path#fragment', '/deploy']) {
         await error(create('Build', url), 400, 'INVALID_FIELD');
@@ -118,6 +120,7 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal(Number((await db.query('SELECT sites_revision FROM settings'))[0].sites_revision), 1);
       await json(enable(false));
       assert.equal((await json(request('GET', '/webhooks'))).length, 2);
+      assert.deepEqual(await json(request('GET', '/webhooks/status')), { webhooksEnabled: false });
       await error(deploy(), 409, 'WEBHOOKS_DISABLED');
       await json(enable(true));
       for (const id of [a.id, b.id]) assert.equal((await request('DELETE', '/webhooks/' + id)).status, 204);

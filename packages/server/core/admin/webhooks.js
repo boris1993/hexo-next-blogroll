@@ -1,9 +1,8 @@
 'use strict';
 
 import { eq } from 'drizzle-orm';
-import { HttpError, invalidField } from '../http.js';
+import { noContent, HttpError, invalidField } from '../http.js';
 import { notFound, textField } from './security.js';
-import { noContent } from './account.js';
 
 function parseTarget(value) {
   const url = URL.parse(value);
@@ -20,7 +19,12 @@ function summary(row) {
 }
 
 export async function webhookSettings({ orm, schema: { settings, webhooks }, dialect }, method, endpoint, body) {
-  if (endpoint === '/settings/webhooks' && method === 'PATCH') {
+  if (endpoint === '/webhooks/status') {
+    if (method === 'GET') {
+      const [row] = await orm.select({ webhooksEnabled: settings.webhooksEnabled }).from(settings).where(eq(settings.id, 1));
+      return Response.json(row);
+    }
+    if (method !== 'PATCH') throw notFound();
     if (typeof body.webhooksEnabled !== 'boolean') throw invalidField('webhooksEnabled', 'Choose whether webhooks are enabled.');
     await orm.update(settings).set({ webhooksEnabled: body.webhooksEnabled }).where(eq(settings.id, 1));
     return Response.json({ webhooksEnabled: body.webhooksEnabled });

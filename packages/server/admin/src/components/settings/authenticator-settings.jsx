@@ -1,42 +1,53 @@
 'use strict';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useTranslation } from 'react-i18next';
 import { Button, HStack, Panel, Tag, VStack } from 'rsuite';
-import { request, settings } from '../../api/client.js';
+import { request, totp } from '../../api/client.js';
 import { Feedback, onForm, Submit, TotpField } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
+import { useSettingsRequest } from '../../hooks/use-settings-request.js';
 import { SettingsLoadError, SettingsPlaceholder } from './settings-placeholder.jsx';
 
-export function AuthenticatorSettings({ account }) {
+const recoveryPath = totp + '/recovery-code';
+const loadStatus = () => request(totp);
+const loadReplacement = () => request(recoveryPath);
+
+export function AuthenticatorSettings() {
   const { t } = useTranslation();
+  const status = useSettingsRequest(loadStatus);
   const action = useAction();
   const [updatedEnabled, setEnabled] = useState(null);
   const [flow, setFlow] = useState(null);
   const [updatedCode, setCode] = useState();
   const [disabling, setDisabling] = useState(false);
-  const enabled = updatedEnabled ?? account.data?.totpEnabled;
-  const replacement = account.data?.replacement;
+  const enabled = updatedEnabled ?? status.data?.totpEnabled;
+  const showReplacement = enabled === true && updatedEnabled === null && window.location.hash === '#replacement-code';
+  const recovery = useSettingsRequest(loadReplacement, showReplacement);
+  const replacement = showReplacement && recovery.data?.recoveryCode;
   const code = updatedCode === undefined ? replacement : updatedCode;
-  const path = settings + '/totp/';
+
+  useEffect(() => {
+    if (replacement) document.getElementById('replacement-code')?.scrollIntoView();
+  }, [replacement]);
 
   async function readCode(method) {
-    const result = await request(path + 'recovery-code', method, method === 'POST' ? {} : undefined);
+    const result = await request(recoveryPath, method, method === 'POST' ? {} : undefined);
     setCode(result.recoveryCode);
   }
 
   return <Panel as="section" bordered id="authenticator">
     <HStack justify="space-between" wrap mb="0.75rem">
       <h2>{t('authenticator')}</h2>
-      {account.data && <Tag>{enabled ? t('enabled') : t('disabled')}</Tag>}
+      {status.data && <Tag>{enabled ? t('enabled') : t('disabled')}</Tag>}
     </HStack>
-    {account.error ? <SettingsLoadError {...account} /> : !account.data && <SettingsPlaceholder />}
-    {account.data && !enabled && !flow && <Button id="setup-totp" disabled={action.busy} onClick={() => action.run(async () => {
-      setFlow(await request(path + 'setup', 'POST', {}));
+    {status.error ? <SettingsLoadError {...status} /> : !status.data && <SettingsPlaceholder />}
+    {status.data && !enabled && !flow && <Button id="setup-totp" disabled={action.busy} onClick={() => action.run(async () => {
+      setFlow(await request(totp + '/setup', 'POST', {}));
     })}>{t('setup')}</Button>}
     {flow && <form id="confirm-totp" method="post" onSubmit={onForm(({ totpCode }) => action.run(async () => {
-      const { recoveryCode } = await request(path + 'confirm', 'POST', { flowId: flow.flowId, totpCode });
+      const { recoveryCode } = await request(totp + '/confirm', 'POST', { flowId: flow.flowId, totpCode });
       setEnabled(true);
       setCode(recoveryCode);
       setFlow(null);
@@ -59,12 +70,14 @@ export function AuthenticatorSettings({ account }) {
           <p>{replacement ? t('rotated') : t('recoveryHint')}</p>
           <output aria-label={t('recoveryCode')} id="recovery-code" className="secret">{code}</output>
         </>}</>
-        <Button id="recovery-action" disabled={action.busy}
-          onClick={() => action.run(() => readCode(code ? 'POST' : 'GET'))}>{code ? t('replaceCode') : t('viewCode')}</Button>
+        {showReplacement && !recovery.data
+          ? (recovery.error ? <SettingsLoadError {...recovery} /> : <SettingsPlaceholder rows={1} />)
+          : <Button id="recovery-action" disabled={action.busy}
+            onClick={() => action.run(() => readCode(code ? 'POST' : 'GET'))}>{code ? t('replaceCode') : t('viewCode')}</Button>}
       </VStack>
       {disabling
         ? <form id="disable-totp" method="post" onSubmit={onForm(({ totpCode }) => action.run(async () => {
-          await request(path + 'disable', 'POST', { totpCode });
+          await request(totp + '/disable', 'POST', { totpCode });
           setEnabled(false);
           setDisabling(false);
           setCode(null);
