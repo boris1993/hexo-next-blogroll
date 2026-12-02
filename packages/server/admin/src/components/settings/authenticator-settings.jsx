@@ -1,9 +1,9 @@
 'use strict';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useTranslation } from 'react-i18next';
-import { Button, HStack, Input, InputGroup, Panel, Tag, VStack } from 'rsuite';
+import { Button, HStack, Input, InputGroup, Modal, Panel, Tag, VStack } from 'rsuite';
 import { request, totp } from '../../api/client.js';
 import { Feedback, onForm, Submit, TotpField } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
@@ -24,6 +24,7 @@ export function AuthenticatorSettings() {
   const [codeVisible, setCodeVisible] = useState(false);
   const [readingCode, setReadingCode] = useState(false);
   const [disabling, setDisabling] = useState(false);
+  const disableCodeInput = useRef(null);
   const enabled = updatedEnabled ?? status.data?.totpEnabled;
   const showReplacement = enabled === true && updatedEnabled === null && window.location.hash === '#replacement-code';
   const recovery = useSettingsRequest(loadReplacement, showReplacement);
@@ -50,6 +51,22 @@ export function AuthenticatorSettings() {
     } finally {
       setReadingCode(false);
     }
+  }
+
+  function cancelDisable() {
+    action.clearMessage();
+    setDisabling(false);
+  }
+
+  function disableAuthenticator({ totpCode }) {
+    if (action.busy) return;
+    return action.run(async () => {
+      await request(totp + '/disable', 'POST', { totpCode });
+      setEnabled(false);
+      setDisabling(false);
+      setCode(null);
+      setCodeVisible(false);
+    });
   }
 
   return <Panel as="section" bordered id="authenticator">
@@ -93,27 +110,31 @@ export function AuthenticatorSettings() {
         </InputGroup>
         {needsReplacement && recovery.error && <SettingsLoadError {...recovery} />}
       </VStack>
-      {disabling &&
-        <form id="disable-totp" method="post" onSubmit={onForm(({ totpCode }) => action.run(async () => {
-          await request(totp + '/disable', 'POST', { totpCode });
-          setEnabled(false);
-          setDisabling(false);
-          setCode(null);
-          setCodeVisible(false);
-        }))}>
-          <TotpField autoFocus />
-          <HStack wrap><Submit busy={action.busy}>{t('disable')}</Submit>
-            <Button appearance="subtle" disabled={action.busy} onClick={() => setDisabling(false)}>{t('cancel')}</Button></HStack>
-        </form>}
       <HStack wrap>
-        <Button id="begin-disable-totp" color="red" appearance="ghost" disabled={action.busy || disabling}
-          onClick={() => setDisabling(true)}>{t('disable')}</Button>
+        <Button id="begin-disable-totp" color="red" appearance="ghost" disabled={action.busy} onClick={() => {
+          action.clearMessage();
+          setDisabling(true);
+        }}>{t('disable')}</Button>
         <Button id="replace-recovery-code" color="red" appearance="ghost"
           disabled={action.busy || disabling || needsReplacement} onClick={() => action.run(async () => {
             setCode((await request(recoveryPath, 'POST', {})).recoveryCode);
           })}>{t('replaceCode')}</Button>
       </HStack>
     </>}
-    <Feedback message={action.message} />
+    {disabling && <Modal open size="xs" backdrop="static" aria-describedby="totpCode-hint"
+      onClose={action.busy ? undefined : cancelDisable} onEntered={() => disableCodeInput.current?.focus()}>
+      <Modal.Header closeButton={false}><Modal.Title>{t('disable')}</Modal.Title></Modal.Header>
+      <form id="disable-totp" method="post" onSubmit={onForm(disableAuthenticator)}>
+        <Modal.Body>
+          <TotpField ref={disableCodeInput} readOnly={action.busy} />
+          <Feedback message={action.message} />
+        </Modal.Body>
+        <Modal.Footer>
+          <Button type="button" disabled={action.busy} onClick={cancelDisable}>{t('cancel')}</Button>
+          <Button type="submit" appearance="primary" color="red" disabled={action.busy} loading={action.busy}>{t('disable')}</Button>
+        </Modal.Footer>
+      </form>
+    </Modal>}
+    {!disabling && <Feedback message={action.message} />}
   </Panel>;
 }

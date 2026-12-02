@@ -524,6 +524,7 @@ test('authenticator status and the replacement recovery code can be retried inde
 });
 
 test('settings update the password, enroll an authenticator, replace the code and require a fresh code for removal', async t => {
+  const rejectedCode = Promise.withResolvers();
   const enrollment = [
     'otpauth://totp/Blogroll:Owner?secret=JBSWY3DPEHPK3PXP&issuer=Blogroll',
     'otpauth://totp/Blogroll:Owner?secret=GEZDGNBVGY3TQOJQ&issuer=Blogroll',
@@ -534,7 +535,7 @@ test('settings update the password, enroll an authenticator, replace the code an
     if (path === totp + '/setup' && method === 'POST') return [200, { flowId: 'flow-' + setup, otpauthUri: enrollment[setup++] }];
     if (path === totp + '/confirm' && method === 'POST') return [200, { recoveryCode: 'first' }];
     if (path === totp + '/recovery-code' && method === 'POST') return [200, { recoveryCode: 'second' }];
-    if (path === totp + '/disable' && method === 'POST') return body.totpCode === '000000' ? reject('INVALID_TOTP') : [204];
+    if (path === totp + '/disable' && method === 'POST') return body.totpCode === '000000' ? rejectedCode.promise : [204];
     if (path === settings + '/password' && method === 'PATCH') return [204];
     assert.fail('Unexpected request ' + method + ' ' + path);
   });
@@ -571,11 +572,18 @@ test('settings update the password, enroll an authenticator, replace the code an
   assert.equal(select('#recovery-code').value, 'second');
   assert.equal(select('#recovery-code').type, 'password');
   await click('#begin-disable-totp');
+  const dialog = select('[role=dialog]');
+  assert.equal(dialog.querySelector('form').id, 'disable-totp');
+  assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, messages('en').disable);
   assert.equal(select('#disable-totp').checkValidity(), false);
   await submit('#disable-totp', { totpCode: '000000' });
+  assert.equal(dialog.querySelector('[type=submit]').dataset.loading, 'true');
+  assert.equal(dialog.querySelector('[type=button]').disabled, true);
+  await act(async () => { rejectedCode.resolve(reject('INVALID_TOTP')); });
   assert.equal(select('#recovery-code').value, 'second');
-  assert.equal(select('[role=alert]').textContent, messages('en').INVALID_TOTP);
+  assert.equal(dialog.querySelector('[role=alert]').textContent, messages('en').INVALID_TOTP);
   await submit('#disable-totp', { totpCode: '012345' });
+  assert.equal(select('[role=dialog]'), null);
   assert.equal(select('#recovery-code'), null);
   assert.equal(select('#recovery-hint'), null);
   assert.equal(select('#authenticator .rs-tag').dataset.color, undefined);
@@ -729,6 +737,7 @@ test('existing TOTP enrollment reveals its recovery code only when requested', a
   assert.equal(calls.length, requests);
   await click('#begin-disable-totp');
   await click('#disable-totp button[type=button]');
+  assert.equal(calls.length, requests);
   assert.equal(select('#disable-totp'), null);
   assert.equal(select('#recovery-code').value, 'current-code');
 });
