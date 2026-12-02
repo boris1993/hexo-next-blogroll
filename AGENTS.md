@@ -189,6 +189,7 @@ Show an RSuite `Placeholder.Grid` with an accessible localized loading status wh
 In the settings page, admin can update the password, setup or remove TOTP and Passkeys, and can manage the webhooks.
 Generate and persist independent installation-level keys for Hexo builds and TOTP encryption. Reuse them across restarts and replicas. Authenticated settings can reveal, copy and reset only the build key. A reset replaces it immediately and the interface explains how to update the build environment.
 Encrypt TOTP seeds with the installation key using AES-256-GCM. Protect database backups as sensitive data because they contain both the key and ciphertext.
+During authenticator setup, render the enrollment URI as a QR code in the browser above the manual setup key. Show both only while setup is in progress.
 A recovery code should be generated when TOTP is enabled and stored as plain text in database.
 Admin user must provide the current TOTP code when removing TOTP, and only remove TOTP when the code is correct.
 Admin can view and re-generate the recovery code in the settings page.

@@ -1,6 +1,7 @@
 'use strict';
 
 import React, { useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { useTranslation } from 'react-i18next';
 import { Button, HStack, Panel, Tag, VStack } from 'rsuite';
 import { request, settings } from '../../api/client.js';
@@ -33,7 +34,10 @@ export function AuthenticatorSettings({ initialEnabled, replacement }) {
       setFlow(null);
     }))}>
       <p>{t('setupHint')}</p>
-      <div className="field"><label htmlFor="totp-secret">{t('secret')}</label>
+      <div className="field">
+        <QRCodeSVG value={flow.otpauthUri} size={192} level="M" marginSize={4} title={t('setupQrCode')}
+          style={{ maxWidth: '100%', height: 'auto' }} />
+        <label htmlFor="totp-secret">{t('secret')}</label>
         <output id="totp-secret" className="secret">{new URL(flow.otpauthUri).searchParams.get('secret')}</output>
       </div>
       <TotpField />

@@ -351,10 +351,15 @@ test('a network failure can be retried and a recovery login shows the newly issu
 });
 
 test('settings update the password, enroll an authenticator, replace the code and require a fresh code for removal', async t => {
+  const enrollment = [
+    'otpauth://totp/Blogroll:Owner?secret=JBSWY3DPEHPK3PXP&issuer=Blogroll',
+    'otpauth://totp/Blogroll:Owner?secret=GEZDGNBVGY3TQOJQ&issuer=Blogroll',
+  ];
+  let setup = 0;
   mockApi(t, (path, method, body) => {
     if (path === settings) return [200, { username: 'owner', totpEnabled: false }];
     if (path.endsWith('/passkeys') || path === '/api/admin/v1/webhooks') return [200, []];
-    if (path.endsWith('/setup')) return [200, { flowId: 'flow', otpauthUri: 'otpauth://totp/Owner?secret=ABC' }];
+    if (path.endsWith('/setup')) return [200, { flowId: 'flow-' + setup, otpauthUri: enrollment[setup++] }];
     if (path.endsWith('/confirm')) return [200, { recoveryCode: 'first' }];
     if (path.endsWith('/recovery-code')) return [200, { recoveryCode: 'second' }];
     if (path.endsWith('/disable') && body.totpCode === '000000') return reject('INVALID_TOTP');
@@ -367,9 +372,20 @@ test('settings update the password, enroll an authenticator, replace the code an
   assert.equal(select('#newPassword').value, '');
   assert.equal(select('#password-form [role=status]').textContent, messages('en').passwordChanged);
   await click('#setup-totp');
-  assert.equal(select('#totp-secret').textContent, 'ABC');
+  const qrCode = '#confirm-totp svg[role=img]';
+  const codePath = () => select(qrCode + ' path[fill="#000000"]').getAttribute('d');
+  assert.equal(select(qrCode + ' title').textContent, messages('en').setupQrCode);
+  assert.equal(select('#totp-secret').textContent, 'JBSWY3DPEHPK3PXP');
+  assert.ok(select(qrCode).compareDocumentPosition(select('#totp-secret')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+  const firstCode = codePath();
+  await click('#confirm-totp button[type=button]');
+  assert.equal(select(qrCode), null);
+  await click('#setup-totp');
+  assert.equal(select('#totp-secret').textContent, 'GEZDGNBVGY3TQOJQ');
+  assert.notEqual(codePath(), firstCode);
   await submit('#confirm-totp', { totpCode: '000001' });
-  assert.deepEqual(calls.at(-1).body, { flowId: 'flow', totpCode: '000001' });
+  assert.deepEqual(calls.at(-1).body, { flowId: 'flow-1', totpCode: '000001' });
+  assert.equal(select(qrCode), null);
   assert.equal(select('#recovery-code').textContent, 'first');
   await click('#recovery-action');
   assert.equal(select('#recovery-code').textContent, 'second');
