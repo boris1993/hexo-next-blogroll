@@ -62,7 +62,9 @@ Check the deployment's **Build Logs** if the production migration fails. The Ver
 
 ### Cloudflare Workers
 
-Create a Hyperdrive configuration in the same Cloudflare account as the Worker. Use the application database account, disable query caching, and copy the Hyperdrive configuration ID. Set `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. MySQL origins must enable `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` globally. The Worker uses a paid CPU budget for Argon2id and runs cleanup hourly. [Wrangler configuration](packages/server/cloudflare/wrangler.json) · [Hyperdrive cache configuration](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/#disable-caching) · [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+Create a Hyperdrive configuration in the same Cloudflare account as the Worker. Use the application database account, disable query caching, and copy the Hyperdrive configuration ID. Set `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. MySQL origins must enable `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` globally. The Worker runs cleanup hourly. [Wrangler configuration](packages/server/cloudflare/wrangler.json) · [Hyperdrive cache configuration](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/#disable-caching)
+
+The Wrangler configuration uses the account's default CPU limit. Workers Free permits the configured Hyperdrive binding, static assets and hourly trigger within the plan quotas. Password registration and sign-in use Argon2id and may exceed the Free plan's 10 ms CPU limit. Use Workers Paid if authentication exceeds that limit. [Workers CPU limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) · [Hyperdrive pricing](https://developers.cloudflare.com/hyperdrive/platform/pricing/)
 
 Connect the Git repository and open **Settings → Build**. Set these values for the production branch.
 

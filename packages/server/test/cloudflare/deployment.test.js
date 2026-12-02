@@ -46,9 +46,11 @@ test('the Workers Builds preview command reaches Wrangler without production mig
 test('each release mode sets only its own Hyperdrive binding and preserves relative asset paths', () => {
   const env = { HYPERDRIVE_ID: productionId, HYPERDRIVE_PREVIEW_ID: previewId };
   const production = releaseConfig('deploy', env);
+  assert.equal(production.limits?.cpu_ms, undefined);
   assert.deepEqual(production.hyperdrive, [{ binding: 'HYPERDRIVE', id: productionId }]);
   assert.equal(production.previews, undefined);
   const preview = releaseConfig('preview', env);
+  assert.equal(preview.limits?.cpu_ms, undefined);
   assert.deepEqual(preview.previews.hyperdrive, [{ binding: 'HYPERDRIVE', id: previewId }]);
   assert.equal(preview.hyperdrive, undefined);
   assert.equal(preview.assets.directory, production.assets.directory);
