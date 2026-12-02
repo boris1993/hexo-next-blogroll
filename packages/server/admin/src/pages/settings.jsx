@@ -15,10 +15,10 @@ export function Settings({ children }) {
     <VisuallyHidden as="h1">{t('account')}</VisuallyHidden>
     <VStack align="stretch" spacing="1rem">
       <BuildSecretSettings />
+      {children}
       <PasswordSettings />
       <AuthenticatorSettings />
       <PasskeySettings />
-      {children}
     </VStack>
   </main>;
 }
