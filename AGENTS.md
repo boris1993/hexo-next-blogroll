@@ -181,6 +181,7 @@ There should be 2 pages in the admin panel, one is the link management, another 
 Use “Manage links” and “Settings” in English, “友情链接管理” and “设置” in Simplified Chinese, and “友情連結管理” and “設定” in Traditional Chinese. Apply these labels to navigation, headings and browser titles.
 Enable approval only for pending live rows, deletion for live rows, and restoration for trash rows. Bulk controls act on the eligible subset of the selection.
 Show a short bottom-right result toast using the operation and actual changed count. Keep persistent deployment confirmation and retry prompts separate from these results so neither replaces the other.
+Show settings operation success messages as short bottom-right RSuite Message toasts. Keep errors next to the form or in the dialog where the user can retry.
 Use everyday language in toasts to explain what happened and what to do next. Keep recognizable terms such as “timed out” and “connection failed”, with diagnostic details in a supporting role. Describe a successful webhook trigger separately from deployment completion.
 In the link management page, admin can view links stored in the database. Links should be displayed in a table with pagination.
 Support fuzzy search and filters for all live links, pending review, approved links, and deleted links. Label the `all` and `deleted` filters “All” and “Deleted” in English, “全部” and “已删除” in Simplified Chinese, and “全部” and “已刪除” in Traditional Chinese.

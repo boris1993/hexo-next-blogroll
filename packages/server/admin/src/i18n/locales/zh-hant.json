@@ -58,7 +58,7 @@
   "showAndCopyManually": "請點擊「顯示」，再選取密鑰並手動複製。",
   "resetWarning": "重設後舊密鑰立即失效。請在下次建置前將新密鑰複製到 Hexo 建置環境。",
   "confirmReset": "確認重設",
-  "secretReset": "已產生新密鑰，可以複製了。",
+  "secretReset": "已產生新密鑰",
   "logout": "登出",
   "changePassword": "變更密碼",
   "currentPassword": "目前密碼",

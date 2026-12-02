@@ -7,7 +7,7 @@ import { Button, Input, Message, Text } from 'rsuite';
 export function Feedback({ message }) {
   const { t } = useTranslation();
   if (!message) return null;
-  return <Message type={message.success ? 'success' : 'error'} role={message.success ? 'status' : 'alert'} my={12}>
+  return <Message type="error" role="alert" my={12}>
     {t([message.key ?? 'requestError', 'requestError'])}
   </Message>;
 }

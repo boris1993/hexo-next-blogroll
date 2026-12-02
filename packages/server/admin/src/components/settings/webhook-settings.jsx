@@ -2,10 +2,11 @@
 
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, HStack, List, Message, Modal, Panel, Text, Toggle, VStack, useToaster } from 'rsuite';
+import { Button, HStack, List, Message, Modal, Panel, Text, Toggle, VStack } from 'rsuite';
 import { request, webhooks, webhookStatus } from '../../api/client.js';
 import { Feedback, Field, onForm, Submit } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
+import { useSettingsToast } from '../../hooks/use-settings-toast.jsx';
 import { SettingsPlaceholder } from './settings-placeholder.jsx';
 
 function WebhookLoadError({ retry }) {
@@ -15,20 +16,13 @@ function WebhookLoadError({ retry }) {
 
 export function WebhookSettings({ deployment }) {
   const { t } = useTranslation();
-  const toaster = useToaster();
+  const showSuccess = useSettingsToast();
   const { enabled, targets, refresh } = deployment;
   const action = useAction();
   const switchAction = useAction();
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
   const cancelRemoveButton = useRef(null);
-
-  function showSuccess(key) {
-    toaster.push(<Message type="success" role="status">{t(key)}</Message>, {
-      placement: 'bottomEnd',
-      container: () => document.getElementById('settings-toasts'),
-    });
-  }
 
   function cancelRemove() {
     action.clearMessage();

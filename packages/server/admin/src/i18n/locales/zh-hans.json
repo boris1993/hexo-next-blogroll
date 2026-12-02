@@ -58,7 +58,7 @@
   "showAndCopyManually": "请点击「显示」，再选中密钥并手动复制。",
   "resetWarning": "重置后旧密钥立即失效。请在下次构建前将新密钥复制到 Hexo 构建环境。",
   "confirmReset": "确认重置",
-  "secretReset": "已生成新密钥，可以复制了。",
+  "secretReset": "已生成新密钥",
   "logout": "退出登录",
   "changePassword": "更改密码",
   "currentPassword": "当前密码",

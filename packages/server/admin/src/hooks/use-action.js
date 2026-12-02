@@ -10,8 +10,7 @@ export function useAction() {
     setMessage(null);
     setBusy(true);
     try {
-      const success = await action();
-      if (success) setMessage({ key: success, success: true });
+      await action();
     } catch (error) {
       setMessage({ key: error.code });
     } finally {

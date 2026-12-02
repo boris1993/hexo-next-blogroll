@@ -58,7 +58,7 @@
   "showAndCopyManually": "Click Show, then select the secret and copy it manually.",
   "resetWarning": "Resetting immediately disables the old secret. Copy the new one into your Hexo build environment before the next build.",
   "confirmReset": "Confirm reset",
-  "secretReset": "New secret ready to copy.",
+  "secretReset": "New secret generated",
   "logout": "Sign out",
   "changePassword": "Change password",
   "currentPassword": "Current password",

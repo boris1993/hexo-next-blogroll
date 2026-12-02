@@ -2,14 +2,15 @@
 
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, HStack, Input, Message, Modal, Panel, useToaster } from 'rsuite';
+import { Button, HStack, Input, Modal, Panel } from 'rsuite';
 import { request, settings } from '../../api/client.js';
 import { Feedback } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
+import { useSettingsToast } from '../../hooks/use-settings-toast.jsx';
 
 export function BuildSecretSettings() {
   const { t } = useTranslation();
-  const toaster = useToaster();
+  const showSuccess = useSettingsToast();
   const action = useAction();
   const [secret, setSecret] = useState(null);
   const [confirming, setConfirming] = useState(false);
@@ -32,10 +33,7 @@ export function BuildSecretSettings() {
       await pendingSecret;
       throw Object.assign(new Error(), { code: secret ? 'copyManually' : 'showAndCopyManually' });
     }
-    toaster.push(<Message type="success" role="status">{t('copied')}</Message>, {
-      placement: 'bottomEnd',
-      container: () => document.getElementById('settings-toasts'),
-    });
+    showSuccess('copied');
   }
 
   function cancelReset() {
@@ -48,7 +46,7 @@ export function BuildSecretSettings() {
       const result = await request(path + '/reset', 'POST', {});
       setSecret(result.secret);
       setConfirming(false);
-      return 'secretReset';
+      showSuccess('secretReset');
     });
   }
 

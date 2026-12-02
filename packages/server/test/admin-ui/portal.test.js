@@ -263,6 +263,7 @@ test('navigation, headings and browser titles match in all three languages', asy
 });
 
 test('registration and password changes validate Unicode code points and preserve autofilled spaces', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   mockApi(t, (path, method) => {
     if (method === 'GET') return settingsResponses[path];
     return [204];
@@ -350,7 +351,9 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
   assert.equal(select('[role=alertdialog]'), null);
   assert.equal(field.type, 'text');
   assert.equal(field.value, 'replacement-secret');
-  assert.equal(select('#build-secret-settings [role=status]').textContent, messages('en').secretReset);
+  assert.equal(select('#build-secret-settings [role=status]'), null);
+  assert.equal([...document.querySelectorAll('#settings-toasts .rs-toast-container-bottom-end .rs-message[role=status]')]
+    .at(-1).textContent, messages('en').secretReset);
   await click('#copy-secret');
   assert.equal(copied, 'replacement-secret');
   navigator.clipboard.writeText = async () => { throw new Error('Clipboard permission denied'); };
@@ -425,6 +428,7 @@ test('login resubmits the autofilled password with exactly one factor and opens 
 
 for (const first of ['authenticator', 'passkeys']) {
   test('settings render ' + first + ' while the other request is still loading', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const identity = Promise.withResolvers();
     const status = Promise.withResolvers();
     const keys = Promise.withResolvers();
@@ -538,6 +542,7 @@ test('authenticator status and the replacement recovery code can be retried inde
 });
 
 test('settings update the password, enroll an authenticator, replace the code and require a fresh code for removal', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const rejectedCode = Promise.withResolvers();
   const enrollment = [
     'otpauth://totp/Blogroll:Owner?secret=JBSWY3DPEHPK3PXP&issuer=Blogroll',
@@ -558,7 +563,9 @@ test('settings update the password, enroll an authenticator, replace the code an
   await submit('#password-form', passwords);
   assert.deepEqual(calls.at(-1), { path: settings + '/password', method: 'PATCH', body: passwords });
   assert.equal(select('#newPassword').value, '');
-  assert.equal(select('#password-form [role=status]').textContent, messages('en').passwordChanged);
+  assert.equal(select('#password-form [role=status]'), null);
+  assert.equal(select('#settings-toasts .rs-toast-container-bottom-end .rs-message[role=status]').textContent,
+    messages('en').passwordChanged);
   await click('#setup-totp');
   const qrCode = '#confirm-totp svg[role=img]';
   const codePath = () => select(qrCode + ' path[fill="#000000"]').getAttribute('d');
