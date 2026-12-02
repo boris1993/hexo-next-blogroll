@@ -1,14 +1,17 @@
 'use strict';
 
 import React, { useState } from 'react';
-import { Button } from 'rsuite';
-import { passkey, request } from './api.js';
-import { Feedback, Field, newPasswordRules, onForm, Submit, TotpField, useAction } from './forms.jsx';
+import { useTranslation } from 'react-i18next';
+import { Button, Divider, Panel } from 'rsuite';
+import { passkey, request } from '../api/client.js';
+import { Feedback, Field, newPasswordRules, onForm, Submit, TotpField } from '../components/forms.jsx';
+import { useAction } from '../hooks/use-action.js';
 
-export function SignIn({ register, t }) {
+export function SignIn({ register }) {
+  const { t } = useTranslation();
   const action = useAction();
   const [factor, setFactor] = useState(null);
-  const title = register ? t.register : t.login;
+  const title = register ? t('register') : t('login');
 
   async function submit(values) {
     if (register) {
@@ -29,32 +32,32 @@ export function SignIn({ register, t }) {
     }
   }
 
-  return <main className="auth-layout"><section className="card auth-card">
+  return <main className="auth-layout"><Panel as="section" bordered className="auth-card">
     <h1>{title}</h1>
-    <p className="intro">{register ? t.registerDescription : t.loginDescription}</p>
+    <p className="intro">{register ? t('registerDescription') : t('loginDescription')}</p>
     <form id={register ? 'register-form' : 'login-form'} method="post"
       onSubmit={onForm(values => action.run(() => submit(values)))}>
-      <Field name="username" label={t.username} autoComplete="username" autoCapitalize="none" spellCheck={false} />
-      <Field name="password" label={t.password} type="password" {...(register ? newPasswordRules : { autoComplete: 'current-password' })}
-        hint={register && t.passwordHint} title={register ? t.passwordHint : undefined} />
+      <Field name="username" label={t('username')} autoComplete="username" autoCapitalize="none" spellCheck={false} />
+      <Field name="password" label={t('password')} type="password" {...(register ? newPasswordRules : { autoComplete: 'current-password' })}
+        hint={register && t('passwordHint')} title={register ? t('passwordHint') : undefined} />
       {factor && <div className="second-factor">
         {factor === 'totpCode'
-          ? <TotpField t={t} autoFocus />
-          : <Field name="recoveryCode" label={t.recoveryCode} autoComplete="off" spellCheck={false} autoFocus />}
+          ? <TotpField autoFocus />
+          : <Field name="recoveryCode" label={t('recoveryCode')} autoComplete="off" spellCheck={false} autoFocus />}
         <Button appearance="link" type="button" onClick={() => setFactor(factor === 'totpCode' ? 'recoveryCode' : 'totpCode')}>
-          {factor === 'totpCode' ? t.useRecovery : t.useAuthenticator}
+          {factor === 'totpCode' ? t('useRecovery') : t('useAuthenticator')}
         </Button>
       </div>}
-      <Feedback message={action.message} t={t} />
+      <Feedback message={action.message} />
       <Submit busy={action.busy}>{title}</Submit>
     </form>
     {!register && <>
-      <div className="separator">{t.or}</div>
+      <Divider>{t('or')}</Divider>
       <Button id="passkey-login" block type="button" appearance="ghost" disabled={action.busy}
         onClick={() => action.run(async () => {
           await passkey();
           window.location.assign('/admin');
-        })}>{t.passkeyLogin}</Button>
+        })}>{t('passkeyLogin')}</Button>
     </>}
-  </section></main>;
+  </Panel></main>;
 }

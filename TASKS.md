@@ -155,13 +155,16 @@ The integrated suite passed 396 tests with 95.65% branch coverage and no skips, 
 
 The integrated suite passed 402 tests with 95.62% branch coverage and no skips. MySQL 8.4 and PostgreSQL 17 passed empty-database initialization, repeat and concurrent migration, readiness, legacy rejection and ORM regression checks. The MySQL tests also simulated a disconnect during DDL and recovered after verifying table definitions. The Docker image passed one-command startup and standalone migration on both engines, and it started with application accounts that only have read access to the migration ledger. Wrangler local mode exercised registration, sign-in, cached list refresh and scheduled cleanup on both engines. Vercel local mode verified startup before and after migration, registration and sign-in.
 
-## Admin portal follow-up
+## 10. Simplify the admin portal frontend
 
-- [ ] Research mature, actively maintained React internationalization libraries. Compare the candidates, choose the best fit for this project, and use it for the admin portal's translations.
-- [ ] Split large admin UI files into focused components. Introduce React contexts where modules need to share state.
-- [ ] Prefer RSuite controls for dropdowns, text inputs, and other form elements to keep the admin UI visually consistent.
-- [ ] Use RSuite's default light and dark palettes and default component styles. Add custom CSS only where necessary.
-- [ ] Use the same content width for Settings and Manage links.
+- [x] Compare i18next, React Intl and Lingui. Use i18next and react-i18next for the bundled admin catalogs, interpolation, and plurals.
+- [x] Split the header, settings sections, moderation table, and deployment UI into focused components. Group pages, components, context providers, hooks, the API client, and translations in dedicated directories.
+- [x] Use RSuite controls for dropdowns, text inputs, and other visible form elements.
+- [x] Use RSuite's default light and dark palettes and default component styles. Keep custom CSS for layout and overflow handling.
+- [x] Use the same content width for Settings and Manage links.
+
+Chromium connected to the local service and PostgreSQL to verify both pages have the same content width. At 390 px, the status and page-size menus remained keyboard operable, and a long passkey name left its Remove button usable.
+The integrated suite passed 409 tests with 95.68% branch coverage and no skips, including MySQL, PostgreSQL, and local Wrangler.
 
 Run `pnpm --dir packages/plugin test` for plugin changes and the server package's scoped tests once available.
 The main agent runs `pnpm test` for the integrated change and checks the 80% branch coverage target.

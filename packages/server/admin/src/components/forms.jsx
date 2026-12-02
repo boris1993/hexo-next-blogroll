@@ -1,32 +1,14 @@
 'use strict';
 
-import React, { useState } from 'react';
+import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button, Input } from 'rsuite';
 
-export function useAction() {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState(null);
-
-  async function run(action) {
-    setMessage(null);
-    setBusy(true);
-    try {
-      const success = await action();
-      if (success) setMessage({ key: success, success: true });
-    } catch (error) {
-      setMessage({ key: error.code });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return { busy, message, run };
-}
-
-export function Feedback({ message, t }) {
+export function Feedback({ message }) {
+  const { t } = useTranslation();
   if (!message) return null;
   return <p role={message.success ? 'status' : 'alert'} className={message.success ? 'success' : 'error'}>
-    {t[message.key] || t.requestError}
+    {t([message.key ?? 'requestError', 'requestError'])}
   </p>;
 }
 
@@ -44,8 +26,9 @@ export const newPasswordRules = {
   passwordrules: 'minlength: 6; maxlength: 128;',
 };
 
-export function TotpField({ t, ...props }) {
-  return <Field name="totpCode" label={t.totpCode} hint={t.codeHint} autoComplete="one-time-code"
+export function TotpField(props) {
+  const { t } = useTranslation();
+  return <Field name="totpCode" label={t('totpCode')} hint={t('codeHint')} autoComplete="one-time-code"
     inputMode="numeric" pattern="[0-9]{6}" maxLength={6} {...props} />;
 }
 

@@ -145,6 +145,12 @@ Use Drizzle queries and transactions and commit separate MySQL and PostgreSQL sc
 
 Run one migration command from local Node startup, Docker startup or an explicit deployment step. Gate Vercel and Workers releases on that command and use limited runtime database accounts. Verify Docker, local cloud runtime packaging, preview isolation, and live Hyperdrive where credentials are available.
 
+## 10. Simplify the admin portal frontend
+
+Bundle the three admin translation catalogs with i18next and use react-i18next for language changes, interpolation, and plurals. Keep locale detection and browser preferences consistent across admin pages.
+
+Organize the portal into focused components and use the existing React and RSuite providers for shared state. Use RSuite controls and its default light and dark palettes. Verify Settings and Manage links use the same content width. Exercise sign-in, form validation, moderation controls, deployment feedback and language switching in the admin UI tests and check the layout in a browser.
+
 ## Working with subagents
 
 Delegate an independent outcome with its file ownership, contract section and acceptance check.

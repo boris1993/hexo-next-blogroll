@@ -219,6 +219,7 @@ Retrying a deployment calls all currently configured webhooks again.
 
 On the UI side, admin panel should support both light and dark mode. Theme selection should be persisted in the browser. Fallback to light theme when not set.
 Admin panel should support multi-language(`zh-hans`, `zh-hant`, `en`).
+Use i18next and react-i18next with the bundled admin catalogs for translation, interpolation, and plural forms.
 Language selection should be persisted in the browser. Detect automatically when the language setting is not persisted. Fallback to `en` when language detection failed.
 Show the language control and theme switch side by side in the shared header on registration, login, link management, and settings.
 Use an RSuite Dropdown with `appearance="subtle"` for the trigger button, a Font Awesome language icon, and a checkmark on the current language. Align its menu with the right edge of the button.
@@ -228,7 +229,10 @@ In the link management page, `select all` should only select items displayed on 
 The list showing the links should display both is approved and is deleted, in case the admin user want to confirm which state this record will turn to when recovering the deleted items.
 Should use appropriate descriptive text in the list showing the links when there's no link can be displayed or when failed to fetch.
 Confirmation toast should stay appeared until the admin user executed the action prompted on it or closed the toast manually with the close button on the toast.
-Implement admin panel with React framework with rsuite.
+Implement the admin panel with focused React components and shared context where components need the same state.
+Under `packages/server/admin/src`, group route views in `pages/`, UI components in `components/`, providers in `context/`, and hooks in `hooks/`. Keep the HTTP client in `api/` and translation resources in `i18n/`.
+Prefer RSuite controls and the default light and dark themes. Keep custom CSS for layout and details that require it.
+Give Settings and Manage links the same content width.
 
 Blogroll submissions should be soft-deleted, and hard-delete after 30 days.
 In the admin page, there should be a Trash Bin-like section allowing the site owner revert any non-expired deletions.

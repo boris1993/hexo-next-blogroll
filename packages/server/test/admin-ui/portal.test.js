@@ -3,13 +3,19 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
+import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { transformWithOxc } from 'vite';
-import { detectLanguage, languages, messages } from '../../admin/src/locale.js';
+import { createAdminI18n, detectLanguage, languages } from '../../admin/src/i18n/locale.js';
+import en from '../../admin/src/i18n/locales/en.json' with { type: 'json' };
+import zhHans from '../../admin/src/i18n/locales/zh-hans.json' with { type: 'json' };
+import zhHant from '../../admin/src/i18n/locales/zh-hant.json' with { type: 'json' };
 
+const catalogs = { en, 'zh-hans': zhHans, 'zh-hant': zhHant };
+const messages = language => catalogs[language];
 const dom = new JSDOM('<div id="test"></div>', { url: 'https://owner.test/admin', pretendToBeVisual: true });
 const { window } = dom;
 const { document } = window;
@@ -24,12 +30,13 @@ const calls = [];
 
 before(async () => {
   // Use the same JSX transformer as the production build, retaining individual modules for coverage.
-  const directory = new URL('../../admin/src/', import.meta.url);
+  const directory = fileURLToPath(new URL('../../admin/src/', import.meta.url));
   const sources = new Map();
-  for (const name of await readdir(directory)) {
+  for (const name of await readdir(directory, { recursive: true })) {
     if (!name.endsWith('.jsx')) continue;
-    const url = new URL(name, directory);
-    const result = await transformWithOxc(await readFile(url, 'utf8'), fileURLToPath(url));
+    const path = join(directory, name);
+    const url = pathToFileURL(path);
+    const result = await transformWithOxc(await readFile(path, 'utf8'), path);
     sources.set(url.href, result.code);
   }
   hooks = registerHooks({ load(url, context, next) {
@@ -51,10 +58,12 @@ before(async () => {
   Object.assign(globalThis, { document, localStorage: window.localStorage, FormData: window.FormData, IS_REACT_ACT_ENVIRONMENT: true });
   globalThis.requestAnimationFrame = window.requestAnimationFrame.bind(window);
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: window.navigator });
+  for (const key of ['Element', 'HTMLElement', 'MutationObserver', 'SVGElement', 'getComputedStyle']) globalThis[key] = window[key];
+  window.matchMedia = () => Object.assign(new window.EventTarget(), { matches: false });
   window.scrollTo = () => {};
   window.HTMLElement.prototype.scrollIntoView = () => {};
   ({ createRoot } = await import('react-dom/client'));
-  ({ Portal } = await import('../../admin/src/portal.jsx'));
+  ({ Portal } = await import('../../admin/src/components/layout/portal.jsx'));
 });
 
 beforeEach(() => {
@@ -87,9 +96,8 @@ async function open(path) {
 }
 
 async function change(id, value) {
-  const field = select('#' + id);
-  field.value = value;
-  await act(() => field.dispatchEvent(new window.Event('change', { bubbles: true })));
+  await click('#' + id);
+  await click('#' + id + '-opt-' + value);
 }
 
 async function submit(selector, values) {
@@ -167,6 +175,19 @@ test('language negotiation follows browser preference order and explicit script'
   ]) assert.equal(detectLanguage(tags), expected);
   for (const language of Object.keys(languages)) {
     assert.ok(Object.values(messages(language)).every(Boolean));
+  }
+});
+
+test('translations format moderation counts and insert user-provided names literally', async () => {
+  const i18n = createAdminI18n();
+  for (const [language, expected] of [
+    ['en', ['No links needed approval.', 'Approved 1 link.', 'Approved 2 links.']],
+    ['zh-hans', ['没有需要批准的链接。', '已批准 1 条链接', '已批准 2 条链接']],
+    ['zh-hant', ['沒有需要核准的連結。', '已核准 1 筆連結', '已核准 2 筆連結']],
+  ]) {
+    await i18n.changeLanguage(language);
+    assert.deepEqual([0, 1, 2].map(count => i18n.t('approveResult', { count })), expected);
+    assert.ok(i18n.t('selectSite', { name: 'A & B {{count}}' }).includes('A & B {{count}}'));
   }
 });
 
@@ -510,7 +531,7 @@ test('search waits for the last edit and uses the latest status and first page',
   await search(' S');
   assertListLoading();
   assert.equal(select('#site-query').disabled, false);
-  assert.equal(select('#site-status').disabled, false);
+  assert.equal(select('#site-status').getAttribute('aria-disabled'), 'false');
   await tick(t, 400);
   await search(' Site ');
   await tick(t, 400);
@@ -584,12 +605,12 @@ test('single and bulk moderation use the documented payloads, preserve failed se
   assert.equal(select('#bulk-approve').disabled, true);
   assert.equal(select('#bulk-delete').disabled, false);
   await click('#approve-site-1');
-  assert.equal(select('#moderation-result').textContent, messages('en').approveNone);
+  assert.equal(select('#moderation-result').textContent, en.approveResult_zero);
   await click('#select-page');
   await click('#bulk-approve');
   assert.equal(select('#select-page').checked, false);
   await click('#delete-site-1');
-  assert.equal(select('#moderation-result').textContent, messages('en').deleteNone);
+  assert.equal(select('#moderation-result').textContent, en.deleteResult_zero);
   await click('#select-site-1');
   await click('#select-site-3');
   await click('#bulk-delete');
@@ -600,7 +621,7 @@ test('single and bulk moderation use the documented payloads, preserve failed se
   assert.equal(select('#site-2 time').dateTime, '2026-01-01T01:00:00Z');
   assert.equal(select('#delete-site-2'), null);
   await click('#restore-site-1');
-  assert.equal(select('#moderation-result').textContent, messages('en').restoreNone);
+  assert.equal(select('#moderation-result').textContent, en.restoreResult_zero);
   await click('#select-page');
   missing = true;
   await click('#bulk-restore');
@@ -690,8 +711,10 @@ test('list uses the same placeholder for initial load, retry and pagination', as
     ['en', 'All', 'Deleted'], ['zh-hans', '全部', '已删除'], ['zh-hant', '全部', '已刪除'],
   ]) {
     await chooseLanguage(language);
-    assert.equal(select('#site-status option[value=all]').textContent, all);
-    assert.equal(select('#site-status option[value=deleted]').textContent, deleted);
+    await click('#site-status');
+    assert.equal(select('#site-status-opt-all').textContent, all);
+    assert.equal(select('#site-status-opt-deleted').textContent, deleted);
+    await keydown(select('#site-status'), 'Escape');
   }
   await click('#sites-error button');
   assertListLoading('zh-hant');

@@ -23,6 +23,7 @@ export async function request(path, method = 'GET', data) {
 }
 
 export const settings = '/api/admin/v1/settings';
+export const webhooks = '/api/admin/v1/webhooks';
 
 export async function passkey(name) {
   const registering = name !== undefined;

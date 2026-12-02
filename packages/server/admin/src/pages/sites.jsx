@@ -1,0 +1,144 @@
+'use strict';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button, Input, Panel, Placeholder, SelectPicker, VisuallyHidden } from 'rsuite';
+import { moderate, request } from '../api/client.js';
+import { eligible, SiteTable } from '../components/site-table.jsx';
+
+export function Sites({ onPublishedChange, children }) {
+  const { t } = useTranslation();
+  const [filters, setFilters] = useState({ status: 'all', q: '', page: 1, limit: 10 });
+  const [searchPending, setSearchPending] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const requestVersion = useRef(0);
+  const [result, setResult] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [selected, setSelected] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const { status, q, page, limit } = filters;
+  const trashed = status === 'deleted';
+  const operations = trashed ? ['restore'] : ['approve', 'delete'];
+
+  useEffect(() => {
+    if (!searchPending || composing) return;
+    const timer = setTimeout(() => setSearchPending(false), 500);
+    return () => clearTimeout(timer);
+  }, [q, searchPending, composing]);
+
+  useEffect(() => {
+    if (searchPending) return;
+    const version = requestVersion.current;
+    const params = new URLSearchParams({ status, page, limit });
+    if (q.trim()) params.set('q', q.trim());
+    request('/api/admin/v1/sites?' + params).then(data => {
+      if (requestVersion.current !== version) return;
+      const lastPage = Math.max(1, Math.ceil(data.total / limit));
+      if (page > lastPage) {
+        setFilters(current => ({ ...current, page: lastPage }));
+      } else {
+        setResult(data);
+      }
+    }).catch(() => { if (requestVersion.current === version) setFailed(true); });
+    return () => { requestVersion.current++; };
+  }, [filters, searchPending]);
+
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  function reload(changes = {}) {
+    requestVersion.current++;
+    setSelected([]);
+    setFailed(false);
+    setResult(null);
+    setFilters(current => ({ ...current, ...changes }));
+  }
+
+  function filter(changes) {
+    setNotice(null);
+    reload({ page: 1, ...changes });
+  }
+
+  function search(value) {
+    setSearchPending(true);
+    filter({ q: value });
+  }
+
+  function selectedFor(operation) {
+    const applicable = result.items.filter(site => eligible(site, operation)).map(site => site.id);
+    return selected.filter(id => applicable.includes(id));
+  }
+
+  async function mutate(operation, id) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const response = await moderate(operation, id ? [id] : selectedFor(operation), !id);
+      const { changedCount } = response;
+      setNotice({ key: operation + 'Result', changedCount });
+      reload();
+      if (response.approvedListChanged) onPublishedChange();
+    } catch (error) {
+      setNotice({ error: error.code === 'NOT_FOUND' ? 'siteNotFound' : error.code || 'requestError' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const pages = Math.max(1, Math.ceil((result?.total || 0) / limit));
+  return <><main className="content moderation">
+    <h1>{t('sites')}</h1>
+    <Panel bordered>
+      <div className="site-filters">
+        <label htmlFor="site-query">{t('search')}
+          <Input id="site-query" type="search" placeholder={t('searchHint')} value={q} disabled={busy}
+            onChange={search}
+            onCompositionStart={event => { setComposing(true); search(event.currentTarget.value); }}
+            onCompositionEnd={event => { setComposing(false); search(event.currentTarget.value); }} />
+        </label>
+        <SelectPicker id="site-status" label={t('status')} value={status} disabled={busy}
+          searchable={false} cleanable={false} responsive={false}
+          data={['all', 'pending', 'approved', 'deleted'].map(key => ({ value: key, label: t(key) }))}
+          onChange={status => filter({ status })} />
+      </div>
+      {failed ? <div id="sites-error" role="alert"><p>{t('listFailed')}</p>
+        <Button onClick={() => reload()}>{t('retry')}</Button></div>
+        : !result ? <div role="status">
+          <VisuallyHidden>{t('loading')}</VisuallyHidden>
+          <Placeholder.Grid aria-hidden="true" columns={trashed ? 5 : 4} />
+        </div> : <>
+          <div className="bulk-toolbar">
+            <span id="site-count">{t('totalSites', { count: result.total })}</span>
+            <span>{t('selected', { count: selected.length })}</span>
+            {operations.map(op => <Button key={op} id={'bulk-' + op} disabled={busy || !selectedFor(op).length}
+              onClick={() => mutate(op)}>{t(op)}</Button>)}
+          </div>
+          <SiteTable items={result.items} trashed={trashed} operations={operations} busy={busy}
+            selected={selected} setSelected={setSelected} onAction={mutate} />
+          <div className="pager">
+            <SelectPicker id="site-limit" className="page-size" label={t('pageSize')} value={limit} disabled={busy}
+              searchable={false} cleanable={false} responsive={false}
+              data={[1, 10, 25, 50].map(size => ({ value: size, label: String(size) }))}
+              onChange={limit => filter({ limit })} />
+            <Button id="previous-page" disabled={busy || page <= 1} onClick={() => filter({ page: page - 1 })}>{t('previous')}</Button>
+            <span>{t('page', { page, pages })}</span>
+            <Button id="next-page" disabled={busy || page >= pages} onClick={() => filter({ page: page + 1 })}>{t('next')}</Button>
+          </div>
+        </>}
+    </Panel>
+  </main>
+    <div className="toast-stack">
+      {notice && <div id="moderation-result" role={notice.error ? 'alert' : 'status'} className="result-toast">
+        {notice.error ? <>
+          {t([notice.error, 'requestError'])}
+          <Button appearance="link" onClick={() => filter({ page })}>{t('refresh')}</Button>
+        </> : t(notice.key, { count: notice.changedCount })}
+      </div>}
+      {children}
+    </div>
+  </>;
+}
