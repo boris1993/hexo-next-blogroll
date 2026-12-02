@@ -107,7 +107,7 @@
   "addWebhook": "添加 Webhook",
   "editWebhook": "编辑 Webhook",
   "webhookName": "Webhook 名称",
-  "webhookUrl": "Webhook HTTPS 地址",
+  "webhookUrl": "Webhook 地址",
   "keepUrl": "留空以保留当前地址。",
   "edit": "编辑",
   "save": "保存更改",

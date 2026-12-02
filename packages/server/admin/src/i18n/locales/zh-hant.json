@@ -107,7 +107,7 @@
   "addWebhook": "新增 Webhook",
   "editWebhook": "編輯 Webhook",
   "webhookName": "Webhook 名稱",
-  "webhookUrl": "Webhook HTTPS 網址",
+  "webhookUrl": "Webhook 網址",
   "keepUrl": "留空以保留目前網址。",
   "edit": "編輯",
   "save": "儲存變更",

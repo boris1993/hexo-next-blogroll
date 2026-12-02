@@ -107,7 +107,7 @@
   "addWebhook": "Add webhook",
   "editWebhook": "Edit webhook",
   "webhookName": "Webhook name",
-  "webhookUrl": "Webhook HTTPS URL",
+  "webhookUrl": "Webhook URL",
   "keepUrl": "Leave blank to keep the current URL.",
   "edit": "Edit",
   "save": "Save changes",
