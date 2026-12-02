@@ -305,12 +305,19 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
   await open('/admin/settings');
   assert.equal(select('#build-secret'), null);
   assert.ok(!calls.some(call => call.path === path));
+  assert.equal(select('#copy-secret').disabled, false);
+  await click('#copy-secret');
+  assert.equal(calls.at(-1).path, path);
+  assert.equal(copied, current);
+  assert.equal(select('#build-secret'), null);
+  assert.equal(select('#build-secret-settings [role=status]').textContent, messages('en').copied);
   await click('#show-secret');
   assert.equal(select('#build-secret').textContent, current);
   await click('#copy-secret');
   assert.equal(copied, current);
   await click('#show-secret');
   assert.equal(select('#build-secret'), null);
+  assert.equal(select('#reset-secret').dataset.appearance, 'default');
   await click('#reset-secret');
   assert.equal(select('#reset-warning').textContent, messages('en').resetWarning);
   await click('#cancel-reset');
@@ -324,6 +331,48 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
   await click('#copy-secret');
   assert.equal(select('#build-secret-settings [role=alert]').textContent, messages('en').copyManually);
   assert.equal(select('#build-secret').textContent, current);
+  await click('#show-secret');
+  await click('#copy-secret');
+  assert.equal(select('#build-secret-settings [role=alert]').textContent, messages('en').showAndCopyManually);
+  assert.equal(select('#build-secret'), null);
+});
+
+test('copying a hidden build secret starts the clipboard write before the request completes', async t => {
+  const path = settings + '/build-secret';
+  const pending = Promise.withResolvers();
+  let copied;
+  let writes = 0;
+  let response = pending.promise;
+  Object.defineProperty(globalThis, 'ClipboardItem', {
+    configurable: true, value: class {
+      constructor(data) { this.data = data; }
+    },
+  });
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { async write([item]) {
+      writes++;
+      copied = await (await item.data['text/plain']).text();
+    } },
+  });
+  t.after(() => {
+    delete globalThis.ClipboardItem;
+    delete navigator.clipboard;
+  });
+  mockApi(t, url => url === path ? response : settingsResponses[url]);
+
+  await open('/admin/settings');
+  await click('#copy-secret');
+  assert.equal(writes, 1);
+  assert.equal(copied, undefined);
+  assert.equal(select('#copy-secret').disabled, true);
+  await act(async () => { pending.resolve([200, { secret: 'hidden-secret' }]); });
+  assert.equal(copied, 'hidden-secret');
+  assert.equal(select('#build-secret'), null);
+
+  response = reject('INVALID_FIELD');
+  await click('#copy-secret');
+  assert.equal(select('#build-secret-settings [role=alert]').textContent, messages('en').INVALID_FIELD);
+  assert.equal(select('#build-secret'), null);
 });
 
 test('login resubmits the autofilled password with exactly one factor and opens the replacement code', async t => {
@@ -1071,6 +1120,10 @@ test('webhook settings preserve URL secrets on rename and disable deployment whe
   assert.equal(select('#webhook-warning'), null);
   assert.match(select('.webhook-list').textContent, /example.test/);
   assert.doesNotMatch(select('.webhook-list').textContent, /private/);
+  assert.equal(select('#edit-webhook-3').dataset.appearance, 'ghost');
+  assert.equal(select('#edit-webhook-3').dataset.color, undefined);
+  assert.equal(select('#remove-webhook-3').dataset.appearance, 'ghost');
+  assert.equal(select('#remove-webhook-3').dataset.color, 'red');
   await click('#edit-webhook-3');
   assert.equal(select('#webhook-url').value, '');
   await submit('#webhook-form', { name: 'Updated' });

@@ -15,11 +15,21 @@ export function BuildSecretSettings() {
   const path = settings + '/build-secret';
 
   async function copy() {
+    const pendingSecret = secret ? null : request(path).then(result => result.secret);
     try {
-      await navigator.clipboard.writeText(secret);
+      const clipboard = navigator.clipboard;
+      if (pendingSecret && clipboard?.write && typeof ClipboardItem === 'function') {
+        // Start the write in the click handler so Safari keeps the user gesture.
+        const text = pendingSecret.then(value => new Blob([value], { type: 'text/plain' }));
+        await Promise.all([text, clipboard.write([new ClipboardItem({ 'text/plain': text })])]);
+      } else {
+        const value = secret ?? await pendingSecret;
+        await clipboard.writeText(value);
+      }
       return 'copied';
     } catch {
-      throw Object.assign(new Error(), { code: 'copyManually' });
+      await pendingSecret;
+      throw Object.assign(new Error(), { code: secret ? 'copyManually' : 'showAndCopyManually' });
     }
   }
 
@@ -31,7 +41,7 @@ export function BuildSecretSettings() {
       <Button id="show-secret" disabled={action.busy} onClick={() => action.run(async () => {
         setSecret(secret ? null : (await request(path)).secret);
       })}>{secret ? t('hide') : t('show')}</Button>
-      <Button id="copy-secret" disabled={!secret || action.busy} onClick={() => action.run(copy)}>{t('copy')}</Button>
+      <Button id="copy-secret" disabled={action.busy} onClick={() => action.run(copy)}>{t('copy')}</Button>
       <Button id="reset-secret" disabled={action.busy || confirming} onClick={() => setConfirming(true)}>{t('reset')}</Button>
     </HStack>
     {confirming && <VStack mt="1rem">

@@ -54,6 +54,7 @@
   "reset": "重置",
   "copied": "已复制密钥。",
   "copyManually": "请选择显示的密钥并手动复制。",
+  "showAndCopyManually": "请点击「显示」，再选中密钥并手动复制。",
   "resetWarning": "重置后旧密钥立即失效。请在下次构建前将新密钥复制到 Hexo 构建环境。",
   "confirmReset": "确认重置",
   "secretReset": "已生成新密钥，可以复制了。",

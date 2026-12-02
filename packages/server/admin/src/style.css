@@ -31,6 +31,16 @@ html { scrollbar-gutter: stable; }
   user-select: all;
 }
 #recovery-code:focus { caret-color: transparent; }
+#reset-secret {
+  --rs-btn-default-bg: var(--rs-red-200);
+  --rs-btn-default-hover-bg: var(--rs-red-300);
+  --rs-btn-default-active-bg: var(--rs-red-400);
+}
+[data-theme="dark"] #reset-secret {
+  --rs-btn-default-bg: var(--rs-red-800);
+  --rs-btn-default-hover-bg: var(--rs-red-700);
+  --rs-btn-default-active-bg: var(--rs-red-900);
+}
 .settings-item-name { min-width: 0; overflow-wrap: anywhere; }
 .site-filters > label { flex: 1 1 16rem; }
 .bulk-toolbar { border-block: 1px solid var(--rs-divider-border); }

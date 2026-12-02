@@ -55,8 +55,9 @@ export function WebhookSettings({ deployment }) {
                 <strong>{target.name}</strong>
                 <Text as="small" size="sm" muted>{target.hostname}</Text>
               </VStack>
-              <Button id={'edit-webhook-' + target.id} disabled={action.busy} onClick={() => setEditing(target)}>{t('edit')}</Button>
-              <Button id={'remove-webhook-' + target.id} appearance="subtle" disabled={action.busy} onClick={() => action.run(async () => {
+              <Button id={'edit-webhook-' + target.id} appearance="ghost" disabled={action.busy}
+                onClick={() => setEditing(target)}>{t('edit')}</Button>
+              <Button id={'remove-webhook-' + target.id} appearance="ghost" color="red" disabled={action.busy} onClick={() => action.run(async () => {
                 await request(webhooks + '/' + target.id, 'DELETE');
                 await refresh(['targets']);
                 if (editing?.id === target.id) setEditing(null);
