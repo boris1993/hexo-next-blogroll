@@ -1,4 +1,5 @@
-html { scrollbar-gutter: stable both-edges; }
+/* Reserve the scrollbar space without offsetting RSuite popups from their triggers. */
+html { scrollbar-gutter: stable; }
 #root { min-height: 100vh; }
 .bar-inner, .admin-nav, .content, .auth-layout {
   box-sizing: border-box;
