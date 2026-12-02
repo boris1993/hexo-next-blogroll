@@ -306,21 +306,30 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
     return settingsResponses[url];
   });
   await open('/admin/settings');
-  assert.equal(select('#build-secret'), null);
+  const field = select('#build-secret');
+  assert.equal(field.type, 'password');
+  assert.equal(field.value, '');
+  assert.equal(field.placeholder, '••••••••');
+  assert.equal(field.readOnly, true);
+  assert.deepEqual([...field.parentElement.children].map(child => child.id),
+    ['build-secret', 'copy-secret', 'show-secret', 'reset-secret']);
   assert.ok(!calls.some(call => call.path === path));
   assert.equal(select('#copy-secret').disabled, false);
   await click('#copy-secret');
   assert.equal(calls.at(-1).path, path);
   assert.equal(copied, current);
-  assert.equal(select('#build-secret'), null);
+  assert.equal(field.type, 'password');
+  assert.equal(field.value, '');
   assert.equal(select('#build-secret-settings [role=status]'), null);
   assert.equal(select('#settings-toasts .rs-toast-container-bottom-end .rs-message[role=status]').textContent, messages('en').copied);
   await click('#show-secret');
-  assert.equal(select('#build-secret').textContent, current);
+  assert.equal(field.type, 'text');
+  assert.equal(field.value, current);
   await click('#copy-secret');
   assert.equal(copied, current);
   await click('#show-secret');
-  assert.equal(select('#build-secret'), null);
+  assert.equal(field.type, 'password');
+  assert.equal(field.value, '');
   assert.equal(select('#reset-secret').dataset.appearance, 'default');
   await click('#reset-secret');
   const dialog = select('[role=alertdialog]');
@@ -338,18 +347,20 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
   assert.equal(select('#confirm-reset').disabled, false);
   await click('#confirm-reset');
   assert.equal(select('[role=alertdialog]'), null);
-  assert.equal(select('#build-secret').textContent, 'replacement-secret');
+  assert.equal(field.type, 'text');
+  assert.equal(field.value, 'replacement-secret');
   assert.equal(select('#build-secret-settings [role=status]').textContent, messages('en').secretReset);
   await click('#copy-secret');
   assert.equal(copied, 'replacement-secret');
   navigator.clipboard.writeText = async () => { throw new Error('Clipboard permission denied'); };
   await click('#copy-secret');
   assert.equal(select('#build-secret-settings [role=alert]').textContent, messages('en').copyManually);
-  assert.equal(select('#build-secret').textContent, current);
+  assert.equal(field.value, current);
   await click('#show-secret');
   await click('#copy-secret');
   assert.equal(select('#build-secret-settings [role=alert]').textContent, messages('en').showAndCopyManually);
-  assert.equal(select('#build-secret'), null);
+  assert.equal(field.type, 'password');
+  assert.equal(field.value, '');
 });
 
 test('copying a hidden build secret starts the clipboard write before the request completes', async t => {
@@ -382,12 +393,13 @@ test('copying a hidden build secret starts the clipboard write before the reques
   assert.equal(select('#copy-secret').disabled, true);
   await act(async () => { pending.resolve([200, { secret: 'hidden-secret' }]); });
   assert.equal(copied, 'hidden-secret');
-  assert.equal(select('#build-secret'), null);
+  assert.equal(select('#build-secret').type, 'password');
+  assert.equal(select('#build-secret').value, '');
 
   response = reject('INVALID_FIELD');
   await click('#copy-secret');
   assert.equal(select('#build-secret-settings [role=alert]').textContent, messages('en').INVALID_FIELD);
-  assert.equal(select('#build-secret'), null);
+  assert.equal(select('#build-secret').value, '');
 });
 
 test('login resubmits the autofilled password with exactly one factor and opens the replacement code', async t => {

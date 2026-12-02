@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, HStack, Message, Modal, Panel, useToaster } from 'rsuite';
+import { Button, HStack, Input, Message, Modal, Panel, useToaster } from 'rsuite';
 import { request, settings } from '../../api/client.js';
 import { Feedback } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
@@ -55,13 +55,14 @@ export function BuildSecretSettings() {
   return <Panel as="section" bordered id="build-secret-settings">
     <h2>{t('buildSecret')}</h2>
     <p>{t('buildSecretHint')}</p>
-    {secret && <output id="build-secret" className="secret" aria-label={t('buildSecret')}>{secret}</output>}
-    <HStack wrap>
-      <Button id="show-secret" disabled={action.busy} onClick={() => action.run(async () => {
+    <HStack spacing="0.375rem">
+      <Input id="build-secret" flex="1 1 0" minWidth={0} type={secret ? 'text' : 'password'} value={secret ?? ''}
+        placeholder={secret ? undefined : '••••••••'} aria-label={t('buildSecret')} autoComplete="off" readOnly />
+      <Button id="copy-secret" shrink={0} disabled={action.busy} onClick={() => action.run(copy)}>{t('copy')}</Button>
+      <Button id="show-secret" shrink={0} aria-controls="build-secret" disabled={action.busy} onClick={() => action.run(async () => {
         setSecret(secret ? null : (await request(path)).secret);
       })}>{secret ? t('hide') : t('show')}</Button>
-      <Button id="copy-secret" disabled={action.busy} onClick={() => action.run(copy)}>{t('copy')}</Button>
-      <Button id="reset-secret" disabled={action.busy} onClick={() => {
+      <Button id="reset-secret" shrink={0} disabled={action.busy} onClick={() => {
         action.clearMessage();
         setConfirming(true);
       }}>{t('reset')}</Button>

@@ -34,7 +34,7 @@ html { scrollbar-gutter: stable; }
   overflow-wrap: anywhere;
   user-select: all;
 }
-#recovery-code:focus { caret-color: transparent; }
+#recovery-code:focus, #build-secret:focus { caret-color: transparent; }
 #reset-secret {
   --rs-btn-default-bg: var(--rs-red-200);
   --rs-btn-default-hover-bg: var(--rs-red-300);
