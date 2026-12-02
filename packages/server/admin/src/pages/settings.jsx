@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, VStack } from 'rsuite';
+import { Button, VStack, VisuallyHidden } from 'rsuite';
 import { request, settings } from '../api/client.js';
 import { Feedback } from '../components/forms.jsx';
 import { PasswordSettings } from '../components/settings/password-settings.jsx';
@@ -35,7 +35,8 @@ export function Settings({ children }) {
     if (data?.replacement) document.getElementById('replacement-code')?.scrollIntoView();
   }, [data]);
 
-  return <main className="content"><h1>{t('account')}</h1>
+  return <main className="content">
+    <VisuallyHidden as="h1">{t('account')}</VisuallyHidden>
     {error ? <><Feedback message={error} /><Button onClick={() => setAttempt(attempt + 1)}>{t('retry')}</Button></>
       : data ? <VStack align="stretch" spacing="1rem">
         <BuildSecretSettings />

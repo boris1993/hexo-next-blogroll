@@ -1,7 +1,7 @@
 'use strict';
 
 import React from 'react';
-import { Button, HStack } from 'rsuite';
+import { Button, HStack, Nav } from 'rsuite';
 import { useTranslation } from 'react-i18next';
 import { DeploymentToast } from '../deployment-toast.jsx';
 import { useDeployment } from '../../hooks/use-deployment.js';
@@ -11,8 +11,9 @@ import { Feedback } from '../forms.jsx';
 import { Sites } from '../../pages/sites.jsx';
 import { Settings } from '../../pages/settings.jsx';
 import { useAction } from '../../hooks/use-action.js';
+import { PortalHeader } from './portal-header.jsx';
 
-export function AdminPanel({ settingsPage }) {
+export function AdminPanel({ settingsPage, headerProps }) {
   const { t } = useTranslation();
   const deployment = useDeployment();
   const logout = useAction();
@@ -27,19 +28,29 @@ export function AdminPanel({ settingsPage }) {
     window.scrollTo(0, 0);
   }
 
+  const currentPage = settingsPage ? '/admin/settings' : '/admin';
   const deploymentToast = <DeploymentToast deployment={deployment} />;
   return <>
-    <nav className="nav"><HStack className="bar-inner" wrap>
-      <a href="/admin" onClick={navigate} aria-current={!settingsPage ? 'page' : undefined}>{t('sites')}</a>
-      <a href="/admin/settings" onClick={navigate} aria-current={settingsPage ? 'page' : undefined}>{t('account')}</a>
-      <Button id="deploy-now" disabled={!deployment.available || deployment.busy} onClick={() => deployment.deploy()}>{t('deployNow')}</Button>
+    <PortalHeader {...headerProps}>
       <Button id="logout" appearance="subtle" disabled={logout.busy} onClick={() => logout.run(async () => {
         await request('/api/v1/logout', 'POST');
         deployment.dismiss();
         window.location.replace('/admin/login');
       })}>{t('logout')}</Button>
-    </HStack></nav>
-    <Feedback message={logout.message} />
+    </PortalHeader>
+    <div className="admin-nav">
+      <HStack wrap>
+        <Nav as="nav" aria-label={t('admin')} appearance="subtle" activeKey={currentPage}>
+          {[['/admin', 'sites'], ['/admin/settings', 'account']].map(([href, label]) => (
+            <Nav.Item key={href} as="a" href={href} eventKey={href} onClick={navigate}
+              aria-current={currentPage === href ? 'page' : undefined} aria-selected={undefined}>{t(label)}</Nav.Item>
+          ))}
+        </Nav>
+        <Button id="deploy-now" ml="auto" disabled={!deployment.available || deployment.busy}
+          onClick={() => deployment.deploy()}>{t('deployNow')}</Button>
+      </HStack>
+      <Feedback message={logout.message} />
+    </div>
     {settingsPage ? <>
       <Settings><WebhookSettings deployment={deployment} /></Settings>
       <div className="toast-stack">{deploymentToast}</div>

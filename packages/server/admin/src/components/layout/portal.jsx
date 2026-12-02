@@ -35,11 +35,17 @@ function PortalContent() {
     document.title = title + ' · Blogroll';
   }, [language, theme, title]);
 
-  return <CustomProvider theme={theme}>
-    <PortalHeader theme={theme} onThemeChange={value => {
+  const headerProps = {
+    theme,
+    onThemeChange(value) {
       setTheme(value);
       preference('theme', value);
-    }} />
-    {signedIn ? <AdminPanel settingsPage={settingsPage} /> : <SignIn register={register} />}
+    },
+  };
+  return <CustomProvider theme={theme}>
+    {signedIn ? <AdminPanel settingsPage={settingsPage} headerProps={headerProps} /> : <>
+      <PortalHeader {...headerProps} />
+      <SignIn register={register} />
+    </>}
   </CustomProvider>;
 }

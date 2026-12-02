@@ -197,6 +197,7 @@ test('registration uses localized native fields and preserves preferences on log
     ? [200, { items: [], total: 0 }]
     : [201, { username: 'Owner' }]);
   await open('/admin/register');
+  assert.equal(select('#logout'), null);
   assert.equal(select('html').dataset.theme, 'light');
   await assertPreferences('zh-hant', false);
   assert.equal(select('h1').textContent, '建立管理員帳號');
@@ -211,6 +212,7 @@ test('registration uses localized native fields and preserves preferences on log
     await act(() => root.unmount());
     root = createRoot(select('#test'));
     await open(path);
+    assert.equal(Boolean(select('.topbar #logout')), path === '/admin');
     assert.equal(select('html').dataset.theme, 'dark');
     await assertPreferences('zh-hans', true);
     assert.equal(select('h1').textContent, heading);
@@ -229,9 +231,19 @@ test('navigation, headings and browser titles match in all three languages', asy
     await chooseLanguage(language);
     for (const [href, expected] of [['/admin/settings', settingsTitle], ['/admin', sites]]) {
       await click('nav a[href="' + href + '"]');
-      assert.equal(select('nav [aria-current]').textContent, expected);
+      const current = select('nav a[data-active="true"]');
+      assert.equal(current.closest('nav').getAttribute('data-appearance'), 'subtle');
+      assert.equal(current.getAttribute('aria-current'), 'page');
+      assert.equal(current.getAttribute('href'), href);
+      assert.equal(current.textContent, expected);
+      assert.equal(document.querySelectorAll('nav a[aria-current]').length, 1);
+      const logout = select('.topbar .preferences > #logout');
+      assert.equal(logout.getAttribute('data-appearance'), 'subtle');
+      assert.equal(logout.textContent, messages(language).logout);
+      assert.equal(select('main #logout'), null);
       await assertPreferences(language, false);
       assert.equal(select('h1').textContent, expected);
+      assert.ok(select('h1').classList.contains('rs-visually-hidden'));
       assert.equal(document.title, expected + ' · Blogroll');
     }
   }
@@ -332,7 +344,8 @@ test('a network failure can be retried and a recovery login shows the newly issu
   });
   await open('/admin/settings#replacement-code');
   assert.equal(select('[role=alert]').textContent, messages('en').requestError);
-  await click('main button');
+  const retry = [...document.querySelectorAll('main button')].find(button => button.textContent === messages('en').retry);
+  await act(() => retry.click());
   assert.equal(select('#recovery-code').textContent, 'replacement');
   assert.equal(select('.recovery p').textContent, messages('en').rotated);
 });
@@ -398,6 +411,7 @@ test('passkey creation and assertion send their serialized browser credentials, 
   assert.equal(calls.at(-1).method, 'DELETE');
   assert.equal(select('.passkeys'), null);
   await click('#logout');
+  assert.deepEqual(calls.at(-1), { path: '/api/v1/logout', method: 'POST', body: undefined });
   assert.equal(navigated, '/admin/login');
   await open('/admin/login');
   await click('#passkey-login');

@@ -91,7 +91,7 @@ export function Sites({ onPublishedChange, children }) {
 
   const pages = Math.max(1, Math.ceil((result?.total || 0) / limit));
   return <><main className="content moderation">
-    <h1>{t('sites')}</h1>
+    <VisuallyHidden as="h1">{t('sites')}</VisuallyHidden>
     <Panel bordered>
       <HStack className="site-filters" align="end" wrap mb={16}>
         <label htmlFor="site-query">{t('search')}

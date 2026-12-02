@@ -1,21 +1,21 @@
 html { scrollbar-gutter: stable both-edges; }
 #root { min-height: 100vh; }
-.bar-inner, .content, .auth-layout {
+.bar-inner, .admin-nav, .content, .auth-layout {
   box-sizing: border-box;
   width: 100%;
   max-width: 68rem;
   margin-inline: auto;
   padding-inline: clamp(1rem, 3vw, 2rem);
 }
-.topbar, .nav { border-bottom: 1px solid var(--rs-border-primary); }
+.topbar { border-bottom: 1px solid var(--rs-border-primary); }
 .bar-inner { padding-block: .75rem; }
 .moderation th { color: var(--rs-text-secondary); }
-.preferences, #deploy-now { margin-inline-start: auto; }
-.nav a { padding-block: .5rem; }
-.nav a[aria-current] { font-weight: 600; text-decoration: underline; }
+.preferences { margin-inline-start: auto; }
+.admin-nav { padding-block-start: .75rem; }
 .content, .auth-layout { padding-block: 2rem; }
+.content { padding-block-start: 1.25rem; }
 .auth-layout { max-width: 32rem; }
-.content h1, .auth-layout h1 { font-size: 2rem; line-height: 1.3; margin-bottom: 1rem; }
+.auth-layout h1 { font-size: 2rem; line-height: 1.3; margin-bottom: 1rem; }
 .content h2 { font-size: 1.25rem; line-height: 1.4; margin-bottom: .75rem; }
 .content h3 { font-size: 1rem; line-height: 1.5; margin-bottom: .5rem; }
 .field, .site-filters > label { display: grid; gap: .3rem; }

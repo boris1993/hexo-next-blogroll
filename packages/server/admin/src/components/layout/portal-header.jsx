@@ -8,7 +8,7 @@ import { Dropdown, HStack, Text, Toggle, VisuallyHidden } from 'rsuite';
 import { useTranslation } from 'react-i18next';
 import { languages, preference } from '../../i18n/locale.js';
 
-export function PortalHeader({ theme, onThemeChange }) {
+export function PortalHeader({ theme, onThemeChange, children }) {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage;
   return <header className="topbar"><HStack className="bar-inner" wrap>
@@ -30,6 +30,7 @@ export function PortalHeader({ theme, onThemeChange }) {
           checked={theme === 'dark'} checkedChildren={<FontAwesomeIcon icon={solidFaMoon} aria-hidden="true" />}
           unCheckedChildren={<FontAwesomeIcon icon={regularFaSun} aria-hidden="true" />}
           onChange={checked => onThemeChange(checked ? 'dark' : 'light')} />
+        {children}
       </HStack>
     </HStack></header>;
 }
