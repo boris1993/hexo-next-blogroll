@@ -9,6 +9,9 @@
     "docs"
   ],
   "scripts": {
+    "build": "pnpm --dir packages/server/cloudflare run build",
+    "deploy": "pnpm --dir packages/server/cloudflare exec node release.js deploy --repository-root",
+    "preview": "pnpm --dir packages/server/cloudflare exec node release.js preview --repository-root",
     "test": "node --test"
   },
   "devEngines": {
