@@ -4,7 +4,7 @@ The plugin adds a link exchange form and build-time blogroll entries to a Hexo s
 
 ## Set up the server
 
-Create an empty MySQL or PostgreSQL database for the first release. In `DATABASE_URL`, use a direct connection with an account that can create and update tables and read and write rows. On MySQL, migrations also need `DROP` for verification tables and `REFERENCES` for foreign keys. If you configure a separate application account for Docker or Hyperdrive, grant it read and write access to application tables and read access to the migration ledger. On PostgreSQL, both accounts must use the same application schema in their search path, usually `public`. Grant the separate application account `USAGE` on its application schema and sequences, `USAGE` on `drizzle`, and `SELECT` on `drizzle.__drizzle_migrations`. See [database requirements](DATABASE_SCHEMA.md#startup-and-migrations).
+For Docker, local Node or Vercel, create an empty MySQL or PostgreSQL database for the first release. In `DATABASE_URL`, use a direct connection with an account that can create and update tables and read and write rows. On MySQL, migrations also need `DROP` for verification tables and `REFERENCES` for foreign keys. If you configure a separate application account for Docker, grant it read and write access to application tables and read access to the migration ledger. On PostgreSQL, both accounts must use the same application schema in their search path, usually `public`. Grant the separate application account `USAGE` on its application schema and sequences, `USAGE` on `drizzle`, and `SELECT` on `drizzle.__drizzle_migrations`. For Cloudflare, follow the [D1 setup](#cloudflare-workers). See [database requirements](DATABASE_SCHEMA.md#startup-and-migrations).
 
 | Environment variable | Value |
 | --- | --- |
@@ -62,9 +62,9 @@ Check the deployment's **Build Logs** if the production migration fails. The Ver
 
 ### Cloudflare Workers
 
-Create a Hyperdrive configuration in the same Cloudflare account as the Worker. Use the application database account, disable query caching, and copy the Hyperdrive configuration ID. Set `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. MySQL origins must enable `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` globally. The Worker runs cleanup hourly. [Wrangler configuration](packages/server/cloudflare/wrangler.json) · [Hyperdrive cache configuration](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/#disable-caching)
+In the same Cloudflare account as the Worker, open **Storage & databases → D1**, create an empty database named `hexo-blogroll`, and copy its database ID. In the Worker, set `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. The Worker runs cleanup hourly. [Create a D1 database](https://developers.cloudflare.com/d1/get-started/) · [Wrangler configuration](packages/server/cloudflare/wrangler.json)
 
-The Wrangler configuration uses the account's default CPU limit. Workers Free permits the configured Hyperdrive binding, static assets and hourly trigger within the plan quotas. Password registration and sign-in use Argon2id and may exceed the Free plan's 10 ms CPU limit. Use Workers Paid if authentication exceeds that limit. [Workers CPU limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) · [Hyperdrive pricing](https://developers.cloudflare.com/hyperdrive/platform/pricing/)
+The Wrangler configuration uses the account's default CPU limit. Workers Free includes D1, static assets and hourly triggers within plan quotas. Password registration and sign-in use Argon2id and may exceed the Free plan's 10 ms CPU limit. Use Workers Paid if authentication exceeds that limit. [Workers CPU limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
 
 Connect the Git repository and open **Settings → Build**. Set these values for the production branch.
 
@@ -74,12 +74,17 @@ Connect the Git repository and open **Settings → Build**. Set these values for
 | Build command | `pnpm run build` |
 | Deploy command | `pnpm run deploy` |
 | Build variable | `NODE_VERSION=24.22.1` |
-| Build secret | `HYPERDRIVE_ID`, the Hyperdrive configuration ID you copied |
-| Build secret | `DATABASE_URL`, the direct connection to the same database configured in Hyperdrive |
+| Build secret | `D1_DATABASE_ID`, the D1 database ID you copied |
 
-Add both secrets under **Settings → Build → Build variables and secrets**. The deploy script checks the ID before running the migration, then passes a temporary configuration to Wrangler. Keep the real ID out of the repository. Open the deployment's **Build logs** if a step fails. [Cloudflare wrapper scripts](packages/server/cloudflare/package.json) · [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets)
+Paste the ID under **Settings → Build → Build variables and secrets**. The deploy script checks the ID, applies pending D1 migrations, then uploads the Worker. Under **Build → API token**, select a Workers Builds API token with **Account → D1 → Edit** permission for this account. Keep the real ID out of the repository. Open the deployment's **Build logs** if a step fails. [Cloudflare wrapper scripts](packages/server/cloudflare/package.json) · [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets) · [Build API token](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#api-token)
 
-For previews, initialize a separate database and create a separate Hyperdrive configuration for it. Add its ID as the preview build secret `HYPERDRIVE_PREVIEW_ID` and set **Preview command** to `pnpm run preview`. The script uses the preview ID and skips production migration. Keep production migration credentials scoped to production builds. [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
+After the first D1 deployment, open the Worker URL and register the administrator. In **Settings → Build secret**, copy the new build secret into `BLOGROLL_BUILD_SECRET` in your Hexo build environment. Switching an existing Worker starts a fresh installation and leaves the old database and Hyperdrive resources in place. You can remove the old Cloudflare build variables `HYPERDRIVE_ID`, `HYPERDRIVE_PREVIEW_ID`, and `DATABASE_URL` once the D1 deployment is live.
+
+For optional previews, create a separate D1 database named `hexo-blogroll-preview`, add its ID as the preview build secret `D1_PREVIEW_DATABASE_ID`, and set **Preview command** to `pnpm run preview`. The script migrates and binds the database you select. Copy the ID from the separate preview database. When both database IDs are available to the preview build, the script also checks that they differ. With the preview ID left blank, the command logs a skip and exits successfully. [Preview database migrations](https://developers.cloudflare.com/workers/previews/resources/#d1-migrations)
+
+If the dashboard shows **Set up Worker Previews** under **Settings → Builds**, follow that setup before enabling the preview command. For link submissions in previews, add a Turnstile secret separately under **Settings → Variables & Secrets → Previews Base** as `TURNSTILE_SECRET_KEY`. [Switch existing preview builds](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/#existing-workers-connected-to-builds) · [Preview secrets](https://developers.cloudflare.com/workers/previews/configuration/#secrets)
+
+From the repository root, use `pnpm --dir packages/server/cloudflare run db:migrate` to apply migrations to the local D1, then use `pnpm --dir packages/server/cloudflare run build` and `pnpm --dir packages/server/cloudflare exec wrangler dev --local` to run the Worker. Run one migration command at a time for the same local database. If Wrangler reports a locked database, wait for the other process to finish and rerun the command.
 
 ## Connect a NexT site
 
@@ -113,4 +118,4 @@ In the admin portal, open **Settings → Build secret**, then click **Show** and
 
 Run `pnpm test`. To include the real database integration tests, set `TEST_MYSQL_URL` and `TEST_PG_URL` for disposable database instances. The test users need permission to create and drop isolated test databases.
 
-To also exercise the Cloudflare runtime, build the admin UI and set `TEST_WRANGLER` to the absolute path to `packages/server/cloudflare/node_modules/.bin/wrangler` before running the suite.
+To also exercise the Cloudflare runtime with local D1, build the admin UI and set `TEST_WRANGLER` to the absolute path to `packages/server/cloudflare/node_modules/.bin/wrangler` before running the suite.

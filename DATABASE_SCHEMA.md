@@ -1,6 +1,6 @@
 # Database schema v1
 
-MySQL (InnoDB) and PostgreSQL implement the same logical schema.
+MySQL (InnoDB), PostgreSQL and Cloudflare D1 (SQLite) implement the same logical schema.
 The wire format is defined in [APIS.md](APIS.md).
 The installation owns one blogroll, one set of webhook settings and at most one admin account.
 Removing the account resets access and preserves the blogroll and deployment settings.
@@ -22,6 +22,8 @@ Use a binary, case-sensitive comparison for stored URLs and opaque identifiers.
 DB-generated IDs are used for sites, passkeys and webhooks.
 All `admin_id` foreign keys reference `admins.id` with `ON DELETE CASCADE`.
 [MySQL InnoDB constraints](https://dev.mysql.com/doc/refman/8.4/en/create-table-foreign-keys.html) · [PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html)
+
+D1 represents generated IDs as SQLite `INTEGER PRIMARY KEY AUTOINCREMENT`, text as `TEXT` with the default case-sensitive binary comparison, binary data as `BLOB`, booleans as integers constrained to 0 or 1, and UTC instants as integer Unix milliseconds. Structured values are JSON stored as text.
 
 ## `sites`
 
@@ -237,13 +239,14 @@ This design needs no deployment queue or audit table.
 
 ## Startup and migrations
 
-The executable definitions are [MySQL](packages/server/core/database/mysql-schema.js) and [PostgreSQL](packages/server/core/database/postgres-schema.js). Their Drizzle Kit migrations and snapshots are stored in [drizzle/mysql](packages/server/drizzle/mysql/) and [drizzle/postgres](packages/server/drizzle/postgres/).
+The executable definitions are [MySQL](packages/server/core/database/mysql-schema.js), [PostgreSQL](packages/server/core/database/postgres-schema.js) and [D1](packages/server/core/database/d1-schema.js). Their Drizzle Kit migrations and snapshots are stored in [drizzle/mysql](packages/server/drizzle/mysql/), [drizzle/postgres](packages/server/drizzle/postgres/) and [drizzle/d1](packages/server/drizzle/d1/).
 
-After editing both definitions, generate and review the migrations from the repository root.
+After editing the definitions, generate and review the migrations from the repository root.
 
 ```sh
 pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.mysql.config.js
 pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.postgres.config.js
+pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.d1.config.js
 ```
 
 1. Resolve the dialect and connection details from the connection string or database-prefixed environment variables.
@@ -253,7 +256,14 @@ pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.postgres.c
 3. PostgreSQL applies DDL transactionally. MySQL DDL can commit implicitly. A resumed migration verifies previously created objects before continuing, and a conflicting definition stops the migration. Before serving requests, the application checks the migration ledger and the singleton settings and installation rows.
    [MySQL implicit commits](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html)
 4. Run retention and expiry cleanup independently of schema migration.
-   Docker and local Node apply migrations by default. Vercel and Cloudflare use `DATABASE_URL` for migrations at production release time. Vercel uses that same setting at runtime. Cloudflare uses the Hyperdrive binding at runtime, which can have a separate application account for the same database.
-   A future D1 adapter must supply equivalent constraints and transaction behavior.
+   Docker and local Node apply migrations by default. Vercel uses `DATABASE_URL` for production migrations and at runtime.
+
+### Cloudflare D1
+
+Start from an empty D1 database. Wrangler applies the committed migrations and records them in `d1_migrations`. The baseline inserts the singleton settings and generates independent installation keys in the database. Repeating migration does not replace those keys. The Worker checks the migration history and required singleton rows before handling application traffic. Production and preview use separate databases.
+
+D1 reads from the original binding to observe current credentials and build keys on the primary. Dependent writes use atomic batches. D1's `settings.admin_revision` detects concurrent admin changes, and a checked write to `d1_assert` aborts the batch if a precondition fails. When the predicate holds, the guard inserts no row. Moderation passes the complete list of IDs through SQLite `json_each`, so the number of IDs is independent of the bound-variable limit.
+
+### MySQL migration recovery
 
 For MySQL, keep a new table's full definition in its resumable `CREATE TABLE IF NOT EXISTS` statement, including its constraints and indexes. Put later changes to that table in a separate migration. For changes to an existing table, check the exact resulting definition before skipping a completed step. Test retry after an interruption for each new DDL migration.

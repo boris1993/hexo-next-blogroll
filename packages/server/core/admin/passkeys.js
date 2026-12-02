@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { isIP } from 'node:net';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { noContent, HttpError } from '../http.js';
+import { locked, returningId, write } from './unit-of-work.js';
 import { passkeyName } from './passkey-name.js';
 import { newFlow, boundFlow } from './flows.js';
 import { decodeId, digest, opaque, cookie, cookieToken, invalidFlow, invalidCredentials, notFound, textField } from './security.js';
@@ -48,19 +49,23 @@ async function registerPasskey(ctx, body) {
   const id = decodeId(credential.id, 0);
   if (!id || id.length > 1023) throw invalidFlow();
   try {
-    await orm.insert(passkeys).values({
+    if (ctx.batch) {
+      const [existing] = await orm.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.credentialId, id));
+      if (existing) throw new HttpError(409, 'PASSKEY_EXISTS', 'This passkey is already enrolled.');
+    }
+    const insert = orm.insert(passkeys).values({
       adminId: 1, name, credentialId: id, publicKey: Buffer.from(credential.publicKey),
       signCount: BigInt(credential.counter), uvInitialized: userVerified, backupEligible: credentialDeviceType === 'multiDevice',
       backupState: credentialBackedUp, transports: credential.transports ?? [],
     });
+    const response = await returningId(ctx, insert, passkeys, savedId => Response.json({ id: savedId, name }, { status: 201 }));
+    await write(ctx, orm.delete(authFlows).where(eq(authFlows.flowId, flow.flowId)));
+    return response;
   } catch (failure) {
     const error = failure.cause ?? failure;
     if (error.code === '23505' || error.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'PASSKEY_EXISTS', 'This passkey is already enrolled.');
     throw error;
   }
-  await orm.delete(authFlows).where(eq(authFlows.flowId, flow.flowId));
-  const [saved] = await orm.select({ id: passkeys.id, name: passkeys.name }).from(passkeys).where(eq(passkeys.credentialId, id));
-  return Response.json(saved, { status: 201 });
 }
 
 export async function authenticatePasskey(ctx, body) {
@@ -76,7 +81,7 @@ export async function authenticatePasskey(ctx, body) {
   }
   const id = decodeId(body.credential?.id, 0);
   if (!id || id.length > 1023) throw invalidCredentials();
-  const [key] = await orm.select().from(passkeys).where(and(eq(passkeys.adminId, 1), eq(passkeys.credentialId, id))).for('update');
+  const [key] = await locked(ctx, orm.select().from(passkeys).where(and(eq(passkeys.adminId, 1), eq(passkeys.credentialId, id))));
   const handle = body.credential.response?.userHandle;
   if (!key || (handle != null && handle !== admin.webauthnUserHandle.toString('base64url'))) throw invalidCredentials();
   const result = await verifyAuthenticationResponse({
@@ -87,8 +92,8 @@ export async function authenticatePasskey(ctx, body) {
   if (!result?.verified) throw invalidCredentials();
   const { newCounter, credentialDeviceType, credentialBackedUp } = result.authenticationInfo;
   if (Boolean(key.backupEligible) !== (credentialDeviceType === 'multiDevice')) throw invalidCredentials();
-  await orm.update(passkeys).set({ signCount: BigInt(newCounter), backupState: credentialBackedUp }).where(eq(passkeys.id, key.id));
-  await orm.delete(authFlows).where(eq(authFlows.flowId, flow.flowId));
+  await write(ctx, orm.update(passkeys).set({ signCount: BigInt(newCounter), backupState: credentialBackedUp }).where(eq(passkeys.id, key.id)));
+  await write(ctx, orm.delete(authFlows).where(eq(authFlows.flowId, flow.flowId)));
   return cookie(flowCookie, '', origin, 0);
 }
 
@@ -102,14 +107,14 @@ export async function passkeySettings(ctx, route, body) {
   if (/^(?:PATCH|DELETE) \/passkeys\/[1-9]\d*$/.test(route)) {
     const id = Number(route.split('/').at(-1));
     if (!Number.isSafeInteger(id) || id > 2147483647) throw notFound();
-    const [key] = await orm.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, id)).for('update');
+    const [key] = await locked(ctx, orm.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, id)));
     if (!key) throw notFound();
     if (ctx.request.method === 'PATCH') {
       const name = textField(body, 'name', 1, 32768, true);
-      await orm.update(passkeys).set({ name }).where(eq(passkeys.id, id));
+      await write(ctx, orm.update(passkeys).set({ name }).where(eq(passkeys.id, id)));
       return Response.json({ id, name });
     }
-    await orm.delete(passkeys).where(eq(passkeys.id, id));
+    await write(ctx, orm.delete(passkeys).where(eq(passkeys.id, id)));
     return noContent();
   }
   throw notFound();

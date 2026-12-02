@@ -3,21 +3,19 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { openDatabase } from '../../core/database/adapter.js';
-import { databaseConfig } from '../../core/database/config.js';
-import { freshDatabase } from '../../test-support/database.js';
-import { migrateDatabase } from '../../scripts/db-migrate.js';
+import { bindApplication } from '../../core/application.js';
+import { assertD1Ready, openD1Database } from '../../core/database/d1-adapter.js';
+import { freshD1, wranglerConfig, wranglerEnv } from '../../test-support/d1.js';
 
-async function startWorker(t, url) {
+async function startWorker(t, state) {
   const ready = Promise.withResolvers();
   const child = spawn(process.env.TEST_WRANGLER, [
-    'dev', '--config', fileURLToPath(new URL('../../cloudflare/wrangler.json', import.meta.url)),
+    'dev', '--config', wranglerConfig,
     '--local', '--ip', '127.0.0.1', '--port', '0', '--inspector-port', '0', '--test-scheduled',
-    '--var', 'BLOGROLL_SITES_LIMIT_PER_MINUTE:3',
+    '--persist-to', state,
   ], {
-    env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: url },
+    env: wranglerEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const closed = once(child, 'close');
@@ -44,58 +42,85 @@ async function startWorker(t, url) {
   }
 }
 
-for (const type of ['MYSQL', 'PG']) {
-  const source = process.env[`TEST_${type}_URL`];
-  test(`${type} Worker requires a pre-migrated database, serves the portal, refreshes cached sites and schedules cleanup`, {
-    skip: !(source && process.env.TEST_WRANGLER) && 'set TEST_WRANGLER and TEST_MYSQL_URL or TEST_PG_URL, and build the admin UI',
-  }, async t => {
-    const { env } = await freshDatabase(t, source);
-    const db = openDatabase(databaseConfig(env));
-    try {
-      const base = await startWorker(t, env.DATABASE_URL);
-      const request = (path, options) => fetch(base + path, options);
-      const unready = await request('/', { redirect: 'manual' });
-      assert.equal(unready.status, 503, await unready.text());
-      const submission = await request('/api/v1/submit', { method: 'POST' });
-      assert.equal(submission.status, 503);
-      assert.equal(submission.headers.get('access-control-allow-origin'), '*');
-      const [{ installed }] = await db.query(`SELECT COUNT(*) AS installed FROM information_schema.tables
-        WHERE table_schema = ${type === 'PG' ? 'current_schema()' : 'DATABASE()'} AND table_name = 'sites'`);
-      assert.equal(Number(installed), 0);
-      await migrateDatabase(env);
-      assert.equal((await request('/', { redirect: 'manual' })).headers.get('location'), '/admin');
-      const first = await request('/admin', { redirect: 'manual', headers: { accept: 'application/json' } });
-      assert.equal(first.status, 302, (await first.text()).slice(0, 1200));
-      assert.equal(first.headers.get('location'), '/admin/register');
-      const page = await request('/admin/register');
-      const asset = (await page.text()).match(/src="(\/admin\/assets\/[^"]+\.js)"/)[1];
-      assert.equal((await request(asset)).status, 200);
-      assert.equal((await request('/index.html')).status, 404);
-      const post = (path, body) => request(path, {
-        method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify(body),
-      });
-      const credentials = { username: "Owner'\\中", password: 'worker-test password' };
-      assert.equal((await post('/api/v1/register', credentials)).status, 201);
-      const login = await post('/api/v1/login', { method: 'password', ...credentials });
-      assert.equal(login.status, 200);
-      const cookie = login.headers.get('set-cookie').split(';')[0];
-      const { secret } = await (await request('/api/admin/v1/settings/build-secret', { headers: { cookie } })).json();
-      const list = () => request('/api/v1/sites', { headers: { authorization: 'Bearer ' + secret } });
-      assert.deepEqual(await (await list()).json(), []);
-      await db.query(`INSERT INTO sites (site_name, site_description, site_url, favicon_url, is_approved)
-        VALUES ('Site', 'About', 'https://example.com/', 'https://example.com/icon', TRUE)`);
-      await db.query('UPDATE settings SET sites_revision = sites_revision + 1');
-      assert.deepEqual((await (await list()).json()).map(site => site.siteName), ['Site']);
-      const removal = await request('/api/admin/v1/site/1', { method: 'DELETE', headers: { cookie, origin: base } });
-      assert.equal(removal.status, 200);
-      assert.deepEqual(await (await list()).json(), []);
-      assert.equal((await list()).status, 429);
-      await db.query('UPDATE sites SET deleted_at = ?', [new Date(Date.now() - 31 * 86400000)]);
-      const cleanup = await request('/__scheduled?cron=0+*+*+*+*');
-      assert.equal(cleanup.status, 200, await cleanup.text());
-      assert.deepEqual(await db.query('SELECT id FROM sites'), []);
-    } finally {
-      await db.close();
-    }
+const skip = !process.env.TEST_WRANGLER && 'set TEST_WRANGLER and build the admin UI';
+
+test('Worker with local D1 waits for migration, serves portal assets and runs scheduled cleanup', { skip }, async t => {
+  const { state, migrate } = await freshD1(t, { migrated: false, proxy: false });
+  const base = await startWorker(t, state);
+  const request = (path, options) => fetch(base + path, options);
+  const unready = await request('/', { redirect: 'manual' });
+  assert.equal(unready.status, 503, await unready.text());
+  const submission = await request('/api/v1/submit', { method: 'POST' });
+  assert.equal(submission.status, 503);
+  assert.equal(submission.headers.get('access-control-allow-origin'), '*');
+
+  await migrate();
+  assert.match((await migrate()).stdout, /No migrations to apply/);
+  const ready = await Promise.all(Array.from({ length: 4 }, () => request('/', { redirect: 'manual' })));
+  assert.deepEqual(ready.map(response => response.headers.get('location')), Array(4).fill('/admin'));
+  const first = await request('/admin', { redirect: 'manual' });
+  assert.equal(first.status, 302, await first.text());
+  assert.equal(first.headers.get('location'), '/admin/register');
+  const page = await request('/admin/register');
+  const asset = (await page.text()).match(/src="(\/admin\/assets\/[^"]+\.js)"/)[1];
+  assert.equal((await request(asset)).status, 200);
+  assert.equal((await request('/index.html')).status, 404);
+
+  const credentials = { username: 'Owner', password: 'Worker password' };
+  const post = (path, body) => request(path, {
+    method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
-}
+  const registration = await post('/api/v1/register', credentials);
+  assert.equal(registration.status, 201, await registration.text());
+  const login = await post('/api/v1/login', { method: 'password', ...credentials });
+  assert.equal(login.status, 200, await login.text());
+  const cleanup = await request('/__scheduled?cron=0+*+*+*+*');
+  assert.equal(cleanup.status, 200, await cleanup.text());
+});
+
+test('D1 submission preserves URL case and a warmed instance rejects a reset build key', { skip }, async t => {
+  const { database, binding } = await freshD1(t);
+  await Promise.all([database, openD1Database(binding)].map(assertD1Ready));
+  const env = { TURNSTILE_SECRET_KEY: 'test' };
+  const siteverify = async () => Response.json({ success: true, action: 'blogroll_submit' });
+  const app = bindApplication(database, env, { fetch: siteverify });
+  const second = bindApplication(openD1Database(binding), env);
+  const origin = 'https://blogroll.example';
+  const request = (method, path, body, headers = {}, instance = app) => instance.fetch(new Request(origin + path, {
+    method,
+    headers: { origin, 'content-type': 'application/json', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }));
+  const credentials = { username: 'Owner', password: 'test password' };
+  assert.equal((await request('POST', '/api/v1/register', credentials)).status, 201);
+  const login = await request('POST', '/api/v1/login', { method: 'password', ...credentials });
+  assert.equal(login.status, 200);
+  assert.match(login.headers.get('set-cookie'), /Secure/);
+  const headers = { cookie: login.headers.get('set-cookie').split(';')[0] };
+  const admin = '/api/admin/v1';
+  const build = admin + '/settings/build-secret';
+  const { secret } = await (await request('GET', build, undefined, headers)).json();
+  const list = token => request('GET', '/api/v1/sites', undefined, { authorization: 'Bearer ' + token }, second);
+  assert.deepEqual(await (await list(secret)).json(), []);
+  const submit = siteUrl => request('POST', '/api/v1/submit', {
+    siteName: 'Example', siteDescription: 'About', siteUrl, faviconUrl: 'https://example.com/icon', turnstileToken: 'test',
+  });
+  const first = await submit('https://example.com/Path');
+  assert.equal(first.status, 201, await first.text());
+  assert.equal((await submit('https://example.com/Path')).status, 409);
+  assert.equal((await submit('https://example.com/path')).status, 201);
+  const [{ id }] = await database.query("SELECT id FROM sites WHERE site_url = 'https://example.com/Path'");
+  const approve = await request('PATCH', admin + '/site/approve/' + id, undefined, headers);
+  assert.equal(approve.status, 200, await approve.text());
+  assert.deepEqual((await (await list(secret)).json()).map(row => row.siteUrl), ['https://example.com/Path']);
+  const reset = await request('POST', build + '/reset', {}, headers);
+  assert.equal(reset.status, 200);
+  const { secret: replacement } = await reset.json();
+  assert.notEqual(replacement, secret);
+  assert.equal((await list(secret)).status, 401);
+  assert.equal((await list(replacement)).status, 200);
+
+  await database.query('UPDATE sites SET deleted_at = ? WHERE id = ?', [Date.now() - 31 * 86400000, id]);
+  await app.maintain();
+  assert.deepEqual(await database.query('SELECT id FROM sites WHERE id = ?', [id]), []);
+});

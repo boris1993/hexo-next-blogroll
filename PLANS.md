@@ -151,6 +151,12 @@ Bundle the three admin translation catalogs with i18next and use react-i18next f
 
 Organize the portal into focused components and use the existing React and RSuite providers for shared state. Use RSuite controls and its default light and dark palettes. Verify Settings and Manage links use the same content width. Exercise sign-in, form validation, moderation controls, deployment feedback and language switching in the admin UI tests and check the layout in a browser.
 
+## 11. Move Cloudflare Workers to D1
+
+Bind a fresh D1 database as `DB`. Maintain the SQLite Drizzle schema and reviewed Wrangler migrations alongside MySQL and PostgreSQL. Preserve API contracts, guarded atomic writes, primary reads for build-key validation and scheduled cleanup. Keep Argon2id parameters and track Free plan authentication CPU separately.
+
+Gate the production upload on the D1 migration. An unset or blank preview ID skips preview publication. A configured preview ID always targets its own D1 database. Verify locally with Wrangler, both SQL engine regression suites and the admin build. Verify hosted Workers Builds when platform credentials are available.
+
 ## Working with subagents
 
 Delegate an independent outcome with its file ownership, contract section and acceptance check.

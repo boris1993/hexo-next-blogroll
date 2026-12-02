@@ -2,6 +2,7 @@
 
 import { and, count, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { HttpError, invalidField } from '../http.js';
+import { guard, locked, write } from './unit-of-work.js';
 import { trashCutoff } from '../maintenance.js';
 import { notFound } from './security.js';
 
@@ -26,7 +27,7 @@ export async function listSites({ orm, schema: { sites }, now, request }) {
   let total;
   if (needle) {
     // Database case folding depends on the installation locale. Apply Unicode
-    // simple folding to one ordered snapshot so both adapters give the same page.
+    // simple folding to one ordered snapshot so all adapters give the same page.
     const pattern = new RegExp(RegExp.escape(needle), 'iu');
     const candidates = await orm.select().from(sites).where(predicate).orderBy(desc(sites.id));
     const matches = candidates.filter(row => [row.siteName, row.siteDescription, row.siteUrl.toString()].some(value => pattern.test(value)));
@@ -68,12 +69,19 @@ export function moderationTargets(method, path, request, body) {
   return { action, ids: ids.toSorted((a, b) => a - b) };
 }
 
-export async function moderateSites({ orm, schema: { sites, settings }, now }, { action, ids }) {
-  const rows = await orm.select({ id: sites.id, isApproved: sites.isApproved, deletedAt: sites.deletedAt }).from(sites)
-    .where(and(inArray(sites.id, ids), or(isNull(sites.deletedAt), gt(sites.deletedAt, trashCutoff(now)))))
-    .orderBy(sites.id).for('update');
+function idList(ctx, column, ids) {
+  // D1 limits the number of parameters per statement. Bind the entire validated array once.
+  return ctx.dialect === 'd1' ? sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))` : inArray(column, ids);
+}
+
+export async function moderateSites(ctx, { action, ids }) {
+  const { orm, schema: { sites, settings }, now } = ctx;
+  const eligible = and(idList(ctx, sites.id, ids), or(isNull(sites.deletedAt), gt(sites.deletedAt, trashCutoff(now))));
+  const rows = await locked(ctx, orm.select({ id: sites.id, isApproved: sites.isApproved, deletedAt: sites.deletedAt }).from(sites)
+    .where(eligible).orderBy(sites.id));
   if (rows.length !== ids.length) throw notFound();
   if (action === 'approve' && rows.some(row => row.deletedAt)) throw new HttpError(409, 'SITE_DELETED', 'Restore the site before approving it.');
+  guard(ctx, sql`(SELECT count(*) FROM ${sites} WHERE ${eligible}) = ${ids.length}`);
   const changed = rows.filter(row => {
     if (action === 'approve') return !row.isApproved;
     return action === 'restore' ? row.deletedAt !== null : row.deletedAt === null;
@@ -82,10 +90,10 @@ export async function moderateSites({ orm, schema: { sites, settings }, now }, {
   if (!changedCount) return { changedCount, approvedListChanged: false };
   const changedIds = changed.map(row => row.id);
   const changes = action === 'approve' ? { isApproved: true } : { deletedAt: action === 'delete' ? new Date(now) : null };
-  await orm.update(sites).set(changes).where(inArray(sites.id, changedIds));
+  await write(ctx, orm.update(sites).set(changes).where(idList(ctx, sites.id, changedIds)));
   const approvedListChanged = action === 'approve' || changed.some(row => row.isApproved);
   if (approvedListChanged) {
-    await orm.update(settings).set({ sitesRevision: sql`${settings.sitesRevision} + 1` }).where(eq(settings.id, 1));
+    await write(ctx, orm.update(settings).set({ sitesRevision: sql`${settings.sitesRevision} + 1` }).where(eq(settings.id, 1)));
   }
   return { changedCount, approvedListChanged };
 }

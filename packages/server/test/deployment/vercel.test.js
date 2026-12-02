@@ -61,7 +61,7 @@ test('Vercel can retry application startup after a temporary database failure', 
   assert.equal((await handle(call('/admin/login'))).status, 200);
 });
 
-test('cloud migration commands fail closed and Vercel preview skips migration', () => {
+test('Vercel migration requires production credentials and skips preview', () => {
   const env = { ...process.env };
   delete env.DATABASE_URL;
   delete env.VERCEL_ENV;
@@ -73,9 +73,6 @@ test('cloud migration commands fail closed and Vercel preview skips migration', 
   const production = run('--vercel', { VERCEL_ENV: 'production' });
   assert.equal(production.status, 1);
   assert.match(production.stderr, /Set DATABASE_URL/);
-  const workers = run('--deploy');
-  assert.equal(workers.status, 1);
-  assert.match(workers.stderr, /Set DATABASE_URL/);
   const preview = run('--vercel', { VERCEL_ENV: 'preview', DATABASE_URL: 'unused-preview-connection' });
   assert.equal(preview.status, 0, preview.stderr);
   assert.equal(preview.stdout, '');
@@ -99,8 +96,8 @@ for (const type of ['MYSQL', 'PG']) {
         WHERE table_schema = ${type === 'PG' ? 'current_schema()' : 'DATABASE()'} AND table_name = 'sites'`);
       assert.equal(Number(installed), 0);
 
-      for (const mode of ['--vercel', '--deploy']) {
-        const build = spawnSync(process.execPath, [migrationScript, mode], {
+      for (let run = 0; run < 2; run++) {
+        const build = spawnSync(process.execPath, [migrationScript, '--vercel'], {
           encoding: 'utf8',
           env: {
             ...process.env, VERCEL_ENV: 'production', VERCEL_TARGET_ENV: 'production',

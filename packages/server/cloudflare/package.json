@@ -5,6 +5,7 @@
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "build": "pnpm --dir .. run build",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
     "deploy": "node release.js deploy",
     "preview": "node release.js preview"
   },

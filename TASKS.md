@@ -151,7 +151,7 @@ The integrated suite passed 396 tests with 95.65% branch coverage and no skips, 
 - [x] `server_fullstack` Generate both dialect baselines and implement serialized, resumable migration and idempotent initialization. Reject existing legacy project tables without modifying them.
 - [x] `server_fullstack` Wire Docker, local Node, Vercel and Cloudflare startup or release commands and database readiness checks. Use `DATABASE_URL` for production migrations on both cloud platforms.
 - [x] `reviewer` Review the diff and the database and local deployment results.
-- [ ] Verify hosted Vercel releases, Workers Builds and live Hyperdrive with platform credentials.
+- [ ] Verify hosted Vercel releases with platform credentials. Workers release verification is tracked in milestone 11.
 
 The integrated suite passed 402 tests with 95.62% branch coverage and no skips. MySQL 8.4 and PostgreSQL 17 passed empty-database initialization, repeat and concurrent migration, readiness, legacy rejection and ORM regression checks. The MySQL tests also simulated a disconnect during DDL and recovered after verifying table definitions. The Docker image passed one-command startup and standalone migration on both engines, and it started with application accounts that only have read access to the migration ledger. Wrangler local mode exercised registration, sign-in, cached list refresh and scheduled cleanup on both engines. Vercel local mode verified startup before and after migration, registration and sign-in.
 
@@ -168,3 +168,15 @@ The integrated suite passed 409 tests with 95.68% branch coverage and no skips, 
 
 Run `pnpm --dir packages/plugin test` for plugin changes and the server package's scoped tests once available.
 The main agent runs `pnpm test` for the integrated change and checks the 80% branch coverage target.
+
+## 11. Move Cloudflare Workers to D1
+
+- [x] Add the D1 schema, migrations, readiness checks and database binding. Preserve MySQL and PostgreSQL for Node, Docker and Vercel.
+- [x] Gate production and optional isolated preview uploads on Wrangler D1 migrations. Skip previews when no preview ID is configured.
+- [x] Verify local Wrangler, D1 moderation and authentication, and existing MySQL, PostgreSQL and admin UI regressions.
+- [ ] Verify the hosted Workers production and optional preview releases with Cloudflare credentials.
+- [ ] Investigate Cloudflare Free CPU limits for password registration and login separately.
+
+Local Wrangler verified readiness under concurrent requests, repeated migrations, portal assets, password sign-in, cron dispatch, and D1 maintenance. Integration tests covered single-use authentication, atomic moderation with more than 100 targets, and key reset across warmed instances. Workers release tests verified the migration gate and preview isolation with a local Wrangler stub.
+
+The integrated suite reached 95.96% branch coverage. A repeat exposed an intermittent recovery-code button focus assertion in the existing admin UI suite, which passed when run separately. Local Wrangler processes sharing the same database can report a SQLite lock if migrations run simultaneously. Retrying a single process succeeded.

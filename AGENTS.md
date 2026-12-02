@@ -252,16 +252,16 @@ Database connection details can be provided by a connection string
 or by environment variables (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_SCHEMA`, etc., prefixed by database type like `MYSQL` or `PG`).
 Throw error when the database connection details has conflict (for example, providing `MYSQL_HOST` with `PG_DB_USER`).
 Database connection should be pooled if possible.
-Use Drizzle for database queries, transactions, and migrations. For a structure change, update both dialect schemas, generate and review both migrations, and test them against MySQL and PostgreSQL. See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for the schema design, source locations, and initialization rules.
-Apply reviewed migrations with `db:migrate` using a direct database connection. Docker and local Node run migrations at startup by default. Vercel and Cloudflare require `DATABASE_URL` for production migrations. Vercel uses the same setting at runtime. Cloudflare uses its Hyperdrive binding at runtime. Both runtimes check database readiness before serving requests.
+Use Drizzle for database queries, transactions, and migrations. For a structure change, update the MySQL, PostgreSQL and D1 schemas, generate and review their migrations, and test all three engines. See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for the schema design, source locations, and initialization rules.
+Apply reviewed migrations with `db:migrate` using a direct database connection. Docker and local Node run migrations at startup by default. Vercel uses `DATABASE_URL` for production migrations and at runtime. Cloudflare Workers use the native D1 binding `DB` and apply committed SQLite migrations with Wrangler before upload. Both runtimes check database readiness before serving requests. Use atomic D1 batches with SQL preconditions for writes that depend on earlier reads. Read the current build key and authentication state from D1 primary before serving cached data or granting access.
 After the first release, keep deployment-time migrations compatible with the previous running version. Remove old columns in a later release after the previous version is gone.
 
 Keep platform-specific entry points, configuration, and release scripts in the corresponding wrapper under `packages/server/`.
 
 - `docker/` holds the Dockerfile and its matching ignore file. Build from the repository root.
 - `vercel/` is the Vercel project root. Its configuration builds `index.mjs` with `@vercel/node` and rewrites requests to that entry point. The builder runs the wrapper's `vercel-build` script.
-- `cloudflare/` is the Workers Builds root and holds its Wrangler configuration, Worker entry point, and package scripts. Run the `build` script for the admin assets, the `deploy` script for production migration followed by Worker upload, and the `preview` script for uploads with preview bindings and no production migration.
-  Read Hyperdrive IDs from `HYPERDRIVE_ID` for production and `HYPERDRIVE_PREVIEW_ID` for previews. Validate them before migration or upload and pass the selected ID to Wrangler in an ignored temporary configuration.
+- `cloudflare/` is the Workers Builds root and holds its Wrangler configuration, Worker entry point, and package scripts. Run the `build` script for the admin assets, the `deploy` script for production migration followed by Worker upload, and the `preview` script to migrate and upload with an independent preview database.
+  Read the required production ID from `D1_DATABASE_ID`. If `D1_PREVIEW_DATABASE_ID` is unset or blank, skip preview migration and upload successfully. Validate the selected ID and use it in a temporary Wrangler configuration. Preview must never fall back to the production database.
 
 Keep the application core, admin sources, and database migrations shared. See the [deployment guide](README.md) for each platform's root and commands.
 
@@ -271,7 +271,7 @@ Keep the application core, admin sources, and database migrations shared. See th
 - Name files `*.test.js` and place them in the matching feature directory under `test/`
 - Use jsdom for browser behavior and `test/integration/lifecycle.test.js` for Hexo and NexT generation behavior
 - Add focused regression cases for behavior changes
-- Verify empty installs, repeated and concurrent migrations, readiness, and interrupted MySQL DDL on both real database engines where applicable. Verify Docker startup, both cloud release gates, and Hyperdrive queries and transactions.
+- Verify empty installs, repeated and concurrent migrations, readiness, and interrupted MySQL DDL on both real database engines where applicable. Verify Docker startup, both cloud release gates, and D1 migrations and atomic batches in local Wrangler. Cover missing migrations, preview isolation, concurrent authentication and key reset across warmed instances.
 - Exercise fresh and upgraded databases on both engines, concurrent startup, safe origin detection on each adapter, key reset across warmed instances, and TOTP without manual key setup. Include rejected proxy spoofing, password length boundaries, three-language UI and a NexT build with a reset key.
 - Tests should cover at least 80% of the branches
 - Tests should be scoped (e.g. `plugin:test`, `server:test`)

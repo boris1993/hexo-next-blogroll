@@ -2,6 +2,7 @@
 
 import { eq } from 'drizzle-orm';
 import { noContent, HttpError, invalidField } from '../http.js';
+import { locked, returningId, write } from './unit-of-work.js';
 import { notFound, textField } from './security.js';
 
 function parseTarget(value) {
@@ -18,7 +19,8 @@ function summary(row) {
   return { id: row.id, name: row.name, hostname: parseTarget(row.url).hostname };
 }
 
-export async function webhookSettings({ orm, schema: { settings, webhooks }, dialect }, method, endpoint, body) {
+export async function webhookSettings(ctx, method, endpoint, body) {
+  const { orm, schema: { settings, webhooks } } = ctx;
   if (endpoint === '/webhooks/status') {
     if (method === 'GET') {
       const [row] = await orm.select({ webhooksEnabled: settings.webhooksEnabled }).from(settings).where(eq(settings.id, 1));
@@ -26,7 +28,7 @@ export async function webhookSettings({ orm, schema: { settings, webhooks }, dia
     }
     if (method !== 'PATCH') throw notFound();
     if (typeof body.webhooksEnabled !== 'boolean') throw invalidField('webhooksEnabled', 'Choose whether webhooks are enabled.');
-    await orm.update(settings).set({ webhooksEnabled: body.webhooksEnabled }).where(eq(settings.id, 1));
+    await write(ctx, orm.update(settings).set({ webhooksEnabled: body.webhooksEnabled }).where(eq(settings.id, 1)));
     return Response.json({ webhooksEnabled: body.webhooksEnabled });
   }
   if (endpoint === '/webhooks') {
@@ -35,22 +37,21 @@ export async function webhookSettings({ orm, schema: { settings, webhooks }, dia
     const name = textField(body, 'name', 1, 32768, true);
     const url = parseTarget(textField(body, 'url', 1, 32768, true));
     const insert = orm.insert(webhooks).values({ name, url: url.href });
-    const [{ id }] = dialect === 'postgres' ? await insert.returning({ id: webhooks.id }) : await insert.$returningId();
-    return Response.json({ id, name, hostname: url.hostname }, { status: 201 });
+    return returningId(ctx, insert, webhooks, id => Response.json({ id, name, hostname: url.hostname }, { status: 201 }));
   }
   const match = /^\/webhooks\/([1-9]\d*)$/.exec(endpoint);
   const id = Number(match?.[1]);
   if (!match || id > 2147483647 || !['PATCH', 'DELETE'].includes(method)) throw notFound();
-  const [row] = await orm.select().from(webhooks).where(eq(webhooks.id, id)).for('update');
+  const [row] = await locked(ctx, orm.select().from(webhooks).where(eq(webhooks.id, id)));
   if (!row) throw notFound();
   if (method === 'DELETE') {
-    await orm.delete(webhooks).where(eq(webhooks.id, id));
+    await write(ctx, orm.delete(webhooks).where(eq(webhooks.id, id)));
     return noContent();
   }
   if (body.name === undefined && body.url === undefined) throw invalidField('name', 'Supply a name or URL to update.');
   if (body.name !== undefined) row.name = textField(body, 'name', 1, 32768, true);
   if (body.url !== undefined) row.url = parseTarget(textField(body, 'url', 1, 32768, true)).href;
-  await orm.update(webhooks).set({ name: row.name, url: row.url }).where(eq(webhooks.id, id));
+  await write(ctx, orm.update(webhooks).set({ name: row.name, url: row.url }).where(eq(webhooks.id, id)));
   return Response.json(summary(row));
 }
 

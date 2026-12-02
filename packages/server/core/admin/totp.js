@@ -2,6 +2,7 @@
 
 import { and, eq } from 'drizzle-orm';
 import { noContent, HttpError, invalidField } from '../http.js';
+import { write } from './unit-of-work.js';
 import { boundFlow, newFlow } from './flows.js';
 import { equal, invalidCredentials, notFound, newAuthenticator, encryptSecret, verifyStep, recovery } from './security.js';
 
@@ -15,8 +16,9 @@ async function totpKey({ orm, schema: { installationSecrets } }) {
   return row.key;
 }
 
-function clearPendingTotp({ orm, schema: { authFlows } }) {
-  return orm.delete(authFlows).where(and(eq(authFlows.adminId, 1), eq(authFlows.purpose, 'totp_setup')));
+function clearPendingTotp(ctx) {
+  const { orm, schema: { authFlows } } = ctx;
+  return write(ctx, orm.delete(authFlows).where(and(eq(authFlows.adminId, 1), eq(authFlows.purpose, 'totp_setup'))));
 }
 
 export async function verifySecondFactor(ctx, body) {
@@ -29,12 +31,12 @@ export async function verifySecondFactor(ctx, body) {
   if (body.totpCode !== undefined && body.recoveryCode !== undefined) throw invalidCredentials();
   if (body.recoveryCode !== undefined) {
     if (typeof body.recoveryCode !== 'string' || !equal(body.recoveryCode, totp.recoveryCode)) throw invalidCredentials();
-    await orm.update(adminTotp).set({ recoveryCode: recovery() }).where(eq(adminTotp.adminId, 1));
+    await write(ctx, orm.update(adminTotp).set({ recoveryCode: recovery() }).where(eq(adminTotp.adminId, 1)));
     return true;
   }
   const step = verifyStep(totp.secretEncrypted, body.totpCode, now, Number(totp.lastUsedStep), await totpKey(ctx));
   if (step === null) throw invalidCredentials();
-  await orm.update(adminTotp).set({ lastUsedStep: BigInt(step) }).where(eq(adminTotp.adminId, 1));
+  await write(ctx, orm.update(adminTotp).set({ lastUsedStep: BigInt(step) }).where(eq(adminTotp.adminId, 1)));
   return false;
 }
 
@@ -57,9 +59,9 @@ export async function totpSettings(ctx, route, body) {
     const step = verifyStep(flow.pendingSecretEncrypted, body?.totpCode, now, -1, await totpKey(ctx));
     if (step === null) throw invalidTotp();
     const recoveryCode = recovery();
-    await orm.insert(adminTotp).values({
+    await write(ctx, orm.insert(adminTotp).values({
       adminId: 1, secretEncrypted: flow.pendingSecretEncrypted, lastUsedStep: BigInt(step), recoveryCode,
-    });
+    }));
     await clearPendingTotp(ctx);
     return Response.json({ recoveryCode });
   }
@@ -67,7 +69,7 @@ export async function totpSettings(ctx, route, body) {
     if (!totp) throw totpDisabled();
     if (body?.totpCode === undefined) throw invalidField('totpCode', 'Enter your current verification code.');
     if (verifyStep(totp.secretEncrypted, body.totpCode, now, Number(totp.lastUsedStep), await totpKey(ctx)) === null) throw invalidTotp();
-    await orm.delete(adminTotp).where(eq(adminTotp.adminId, 1));
+    await write(ctx, orm.delete(adminTotp).where(eq(adminTotp.adminId, 1)));
     await clearPendingTotp(ctx);
     return noContent();
   }
@@ -75,7 +77,7 @@ export async function totpSettings(ctx, route, body) {
     if (!totp) throw totpDisabled();
     if (route.startsWith('GET')) return Response.json({ recoveryCode: totp.recoveryCode });
     const recoveryCode = recovery();
-    await orm.update(adminTotp).set({ recoveryCode }).where(eq(adminTotp.adminId, 1));
+    await write(ctx, orm.update(adminTotp).set({ recoveryCode }).where(eq(adminTotp.adminId, 1)));
     return Response.json({ recoveryCode });
   }
   throw notFound();

@@ -63,9 +63,15 @@ export async function submit(request, db, env, fetch) {
   await verify(site.turnstileToken, env.TURNSTILE_SECRET_KEY, fetch);
   try {
     const { siteName, siteDescription, siteUrl, faviconUrl } = site;
-    await db.withConnection(({ orm, schema: { sites } }) => orm.insert(sites).values({
-      siteName, siteDescription, siteUrl, faviconUrl,
-    }));
+    await db.withConnection(async ({ orm, schema: { sites } }) => {
+      const insert = orm.insert(sites).values({ siteName, siteDescription, siteUrl, faviconUrl });
+      if (db.dialect !== 'd1') {
+        await insert;
+        return;
+      }
+      const [saved] = await insert.onConflictDoNothing({ target: sites.siteUrl }).returning({ id: sites.id });
+      if (!saved) throw new HttpError(409, 'SITE_URL_EXISTS', 'This site URL has already been submitted.');
+    });
   } catch (failure) {
     const error = failure.cause ?? failure;
     // The generated ID is omitted; site_url is the only unique input.

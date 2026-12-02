@@ -1,8 +1,9 @@
 'use strict';
 
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { noContent, HttpError, readJson, invalidField } from '../http.js';
+import { adminUnit, guard, locked, withAction, write } from './unit-of-work.js';
 import { webhookSettings, deploymentTargets, dispatch } from './webhooks.js';
 import { listSites, moderationTargets, moderateSites } from './moderation.js';
 import { accountSettings, passwordLogin } from './account.js';
@@ -20,23 +21,27 @@ const logout = '/api/v1/logout';
 const adminPrefix = '/api/admin/v1';
 const redirect = location => new Response(null, { status: 302, headers: { location } });
 
-async function authenticateSession({ orm, schema: { adminSessions } }, token, now, renew) {
+async function authenticateSession(ctx, token, now, renew) {
+  const { orm, schema: { adminSessions } } = ctx;
   if (!token) return false;
-  const [record] = await orm.select({ expiresAt: adminSessions.expiresAt }).from(adminSessions)
-    .where(and(eq(adminSessions.tokenHash, token), gt(adminSessions.expiresAt, new Date(now)))).for('update');
+  const [record] = await locked(ctx, orm.select({ expiresAt: adminSessions.expiresAt }).from(adminSessions)
+    .where(and(eq(adminSessions.tokenHash, token), gt(adminSessions.expiresAt, new Date(now)))));
   if (!record) return false;
+  guard(ctx, sql`EXISTS (SELECT 1 FROM admin_sessions WHERE token_hash = ${sql.param(token, adminSessions.tokenHash)} AND expires_at > ${now})`);
   const expiresAt = new Date(now + ttl);
   if (renew && expiresAt > record.expiresAt) {
-    await orm.update(adminSessions).set({ expiresAt }).where(eq(adminSessions.tokenHash, token));
+    await write(ctx, orm.update(adminSessions).set({ expiresAt }).where(and(
+      eq(adminSessions.tokenHash, token), lt(adminSessions.expiresAt, expiresAt),
+    )), { renewal: true });
   }
   return true;
 }
 
 async function servePage(path, db, request, clock, readAsset) {
   const session = cookieToken(request, sessionCookie);
-  const destination = await db.transaction(async tx => {
+  const destination = await adminUnit(db, async tx => {
     const { orm, schema: { admins } } = tx;
-    const [admin] = await orm.select({ id: admins.id }).from(admins).where(eq(admins.id, 1)).for('update');
+    const [admin] = await locked(tx, orm.select({ id: admins.id }).from(admins).where(eq(admins.id, 1)));
     if (!admin) return path === '/admin/register' ? null : '/admin/register';
     if (path === '/admin/register') return '/admin/login';
     const valid = await authenticateSession(tx, session, clock(), false);
@@ -91,17 +96,18 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
         inputError = error;
       }
     }
-    let publishedChanged = false;
-    let deployment;
-    const result = await database.transaction(async tx => {
+    const result = await adminUnit(database, async tx => {
       const { orm, schema: { admins, adminSessions, settings } } = tx;
       // Registration and authenticated writes take installation and account locks in the same order.
-      if (path === registration || (protectedApi && method !== 'GET')) {
+      if (!tx.batch && (path === registration || (protectedApi && method !== 'GET'))) {
         await orm.select({ id: settings.id }).from(settings).where(eq(settings.id, 1)).for('update');
       }
       // The installation has one admin. Lock this row first for every account operation,
       // including session renewal, key enrollment and completion of one-time flows.
-      const [admin] = await orm.select().from(admins).where(eq(admins.id, 1)).for('update');
+      const [admin] = await locked(tx, orm.select().from(admins).where(eq(admins.id, 1)));
+      guard(tx, admin
+        ? sql`EXISTS (SELECT 1 FROM admins WHERE id = 1 AND webauthn_user_handle = ${sql.param(admin.webauthnUserHandle, admins.webauthnUserHandle)})`
+        : sql`NOT EXISTS (SELECT 1 FROM admins WHERE id = 1)`);
       const now = clock();
       const ctx = { ...tx, admin, now, session, request, origin };
       if (path === registration) {
@@ -109,13 +115,13 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
         if (inputError) throw inputError;
         const username = textField(body, 'username', 1, 64, true);
         const password = newPassword(body, 'password');
-        await orm.insert(admins).values({
+        await write(ctx, orm.insert(admins).values({
           id: 1, username, passwordHash: await hashPassword(password), webauthnUserHandle: randomBytes(32),
-        });
+        }));
         return Response.json({ username }, { status: 201 });
       }
       if (path === logout) {
-        if (session) await orm.delete(adminSessions).where(eq(adminSessions.tokenHash, session));
+        if (session) await write(ctx, orm.delete(adminSessions).where(eq(adminSessions.tokenHash, session)));
         const response = noContent();
         response.headers.set('set-cookie', cookie(sessionCookie, '', origin, 0));
         return response;
@@ -130,7 +136,7 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
         else if (body.method === 'passkey') cleared = await authenticatePasskey(ctx, body);
         else throw invalidField('method', 'Select a sign-in method.');
         const token = opaque();
-        await orm.insert(adminSessions).values({ adminId: 1, tokenHash: digest(token), expiresAt: new Date(now + ttl) });
+        await write(ctx, orm.insert(adminSessions).values({ adminId: 1, tokenHash: digest(token), expiresAt: new Date(now + ttl) }));
         const response = Response.json({ username: admin.username, recoveryCodeRotated });
         response.headers.append('set-cookie', cookie(sessionCookie, token, origin));
         if (cleared) response.headers.append('set-cookie', cleared);
@@ -142,11 +148,9 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
       if (inputError) return inputError;
       if (method === 'GET' && path === adminPrefix + '/session') return Response.json({ username: admin.username });
       try {
-        return await orm.transaction(async nested => {
-          const action = { ...ctx, orm: nested };
+        return await withAction(ctx, async action => {
           if (endpoint === '/webhooks/deploy' && method === 'POST') {
-            deployment = await deploymentTargets(action, body);
-            return;
+            return { deployment: await deploymentTargets(action, body) };
           }
           if (endpoint === '/webhooks' || endpoint.startsWith('/webhooks/')) {
             return await webhookSettings(action, method, endpoint, body);
@@ -154,8 +158,7 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
           if (method === 'GET' && endpoint === '/sites') return await listSites(action);
           if (endpoint === '/site' || endpoint.startsWith('/site/')) {
             const outcome = await moderateSites(action, moderationTargets(method, endpoint, request, body));
-            publishedChanged = outcome.approvedListChanged;
-            return Response.json(outcome);
+            return { publishedChanged: outcome.approvedListChanged, response: Response.json(outcome) };
           }
           const route = method + ' ' + endpoint;
           if (endpoint === '/totp' || endpoint.startsWith('/totp/')) return totpSettings(action, route, body);
@@ -169,8 +172,8 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
       }
     });
     if (result instanceof HttpError) throw result;
-    if (publishedChanged) invalidateSites();
-    if (deployment) return dispatch(deployment, fetch);
-    return result;
+    if (result.publishedChanged) invalidateSites();
+    if (result.deployment) return dispatch(result.deployment, fetch);
+    return result.response ?? result;
   };
 }

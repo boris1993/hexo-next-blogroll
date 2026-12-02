@@ -16,8 +16,7 @@ export function approvedSites(database, env) {
 
   async function list(request) {
     const bearer = /^Bearer +([^\s]+)$/i.exec(request.headers.get('authorization') ?? '');
-    // Hyperdrive bypasses its shared read cache inside a transaction.
-    const [row] = bearer ? await database.transaction(({ orm, schema: { installationSecrets } }) =>
+    const [row] = bearer ? await database.withConnection(({ orm, schema: { installationSecrets } }) =>
       orm.select({ secret: installationSecrets.buildSecret }).from(installationSecrets).where(eq(installationSecrets.id, 1))) : [];
     if (!row || !timingSafeEqual(digest(row.secret), digest(bearer[1]))) {
       return Response.json({ error: { code: 'UNAUTHENTICATED', message: 'A valid build secret is required.' } }, {

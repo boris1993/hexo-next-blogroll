@@ -15,8 +15,8 @@ export async function migrateDatabase(env) {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length && !['--deploy', '--vercel'].includes(args[0]))) {
-    throw new Error('Usage: node scripts/db-migrate.js [--deploy | --vercel]');
+  if (args.length > 1 || (args.length && args[0] !== '--vercel')) {
+    throw new Error('Usage: node scripts/db-migrate.js [--vercel]');
   }
   const mode = args[0];
   if (mode === '--vercel' && !['development', 'preview', 'production'].includes(process.env.VERCEL_ENV)) {
