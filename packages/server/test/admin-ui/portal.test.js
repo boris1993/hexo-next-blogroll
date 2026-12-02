@@ -310,7 +310,8 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
   assert.equal(calls.at(-1).path, path);
   assert.equal(copied, current);
   assert.equal(select('#build-secret'), null);
-  assert.equal(select('#build-secret-settings [role=status]').textContent, messages('en').copied);
+  assert.equal(select('#build-secret-settings [role=status]'), null);
+  assert.equal(select('#settings-toasts .rs-toast-container-bottom-end .rs-message[role=status]').textContent, messages('en').copied);
   await click('#show-secret');
   assert.equal(select('#build-secret').textContent, current);
   await click('#copy-secret');

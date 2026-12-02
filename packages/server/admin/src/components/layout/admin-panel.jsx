@@ -53,7 +53,7 @@ export function AdminPanel({ settingsPage, headerProps }) {
     </div>
     {settingsPage ? <>
       <Settings><WebhookSettings deployment={deployment} /></Settings>
-      <div className="toast-stack">{deploymentToast}</div>
+      <div className="toast-stack" id="settings-toasts">{deploymentToast}</div>
     </> : <Sites onPublishedChange={deployment.offer}>{deploymentToast}</Sites>}
   </>;
 }

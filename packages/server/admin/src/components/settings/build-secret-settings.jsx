@@ -2,13 +2,14 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, HStack, Panel, VStack } from 'rsuite';
+import { Button, HStack, Message, Panel, VStack, useToaster } from 'rsuite';
 import { request, settings } from '../../api/client.js';
 import { Feedback } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
 
 export function BuildSecretSettings() {
   const { t } = useTranslation();
+  const toaster = useToaster();
   const action = useAction();
   const [secret, setSecret] = useState(null);
   const [confirming, setConfirming] = useState(false);
@@ -26,11 +27,14 @@ export function BuildSecretSettings() {
         const value = secret ?? await pendingSecret;
         await clipboard.writeText(value);
       }
-      return 'copied';
     } catch {
       await pendingSecret;
       throw Object.assign(new Error(), { code: secret ? 'copyManually' : 'showAndCopyManually' });
     }
+    toaster.push(<Message type="success" role="status">{t('copied')}</Message>, {
+      placement: 'bottomEnd',
+      container: () => document.getElementById('settings-toasts'),
+    });
   }
 
   return <Panel as="section" bordered id="build-secret-settings">

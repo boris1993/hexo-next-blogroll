@@ -60,6 +60,7 @@ html { scrollbar-gutter: stable; }
   max-height: calc(100vh - 2rem);
   overflow: auto;
 }
+#settings-toasts > .rs-toast-container { position: static; }
 #deployment-toast ul { padding-inline-start: 1.3rem; overflow-wrap: anywhere; }
 @media (max-width: 650px) {
   .brand-caption { display: none; }
