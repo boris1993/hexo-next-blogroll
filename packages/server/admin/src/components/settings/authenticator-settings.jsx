@@ -7,7 +7,7 @@ import { Button, HStack, Panel, Tag, VStack } from 'rsuite';
 import { request, settings } from '../../api/client.js';
 import { Feedback, onForm, Submit, TotpField } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
-import { SettingsPlaceholder } from './settings-placeholder.jsx';
+import { SettingsLoadError, SettingsPlaceholder } from './settings-placeholder.jsx';
 
 export function AuthenticatorSettings({ account }) {
   const { t } = useTranslation();
@@ -31,7 +31,7 @@ export function AuthenticatorSettings({ account }) {
       <h2>{t('authenticator')}</h2>
       {account.data && <Tag>{enabled ? t('enabled') : t('disabled')}</Tag>}
     </HStack>
-    {!account.data && !account.error && <SettingsPlaceholder />}
+    {account.error ? <SettingsLoadError {...account} /> : !account.data && <SettingsPlaceholder />}
     {account.data && !enabled && !flow && <Button id="setup-totp" disabled={action.busy} onClick={() => action.run(async () => {
       setFlow(await request(path + 'setup', 'POST', {}));
     })}>{t('setup')}</Button>}

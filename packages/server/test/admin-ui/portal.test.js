@@ -345,21 +345,25 @@ for (const first of ['account', 'passkeys']) {
     const finishPasskeys = () => keys.resolve([200, [{ id: 1, name: 'Laptop' }]]);
     await open('/admin/settings');
     const placeholders = () => document.querySelectorAll('main .rs-placeholder-paragraph');
-    assert.equal(placeholders().length, 4);
+    assert.equal(placeholders().length, 3);
     assert.ok([...placeholders()].every(placeholder => placeholder.parentElement.textContent === messages('en').loading));
     assert.ok(select('#show-secret'));
     assert.ok(select('#webhook-form'));
     assert.equal(select('#webhooks-enabled'), null);
     const passwordForm = select('#password-form');
     const passkeyForm = select('#passkey-form');
-    assert.ok(passwordForm.querySelector('button[type=submit]').disabled);
+    assert.equal(passwordForm.querySelector('button[type=submit]').disabled, false);
+    assert.equal(passwordForm.closest('section').querySelector('.rs-placeholder-paragraph'), null);
     assert.ok(passkeyForm.querySelector('button[type=submit]').disabled);
+    const passwords = { currentPassword: 'old password value', newPassword: 'new password value' };
+    await submit('#password-form', passwords);
+    assert.deepEqual(calls.at(-1), { path: settings + '/password', method: 'PATCH', body: passwords });
     passwordForm.elements.currentPassword.value = 'password draft';
     passkeyForm.elements.name.value = 'Passkey draft';
 
     await act(first === 'account' ? finishAccount : finishPasskeys);
-    assert.equal(placeholders().length, first === 'account' ? 1 : 3);
-    assert.equal(passwordForm.querySelector('button[type=submit]').disabled, first !== 'account');
+    assert.equal(placeholders().length, first === 'account' ? 1 : 2);
+    assert.equal(passwordForm.querySelector('button[type=submit]').disabled, false);
     assert.equal(passkeyForm.querySelector('button[type=submit]').disabled, first !== 'passkeys');
 
     await act(first === 'account' ? finishPasskeys : finishAccount);
@@ -367,6 +371,7 @@ for (const first of ['account', 'passkeys']) {
     assert.equal(select('#password-form'), passwordForm);
     assert.equal(select('#passkey-form'), passkeyForm);
     assert.equal(passwordForm.elements.currentPassword.value, 'password draft');
+    assert.equal(passwordForm.elements.username.value, 'owner');
     assert.equal(passkeyForm.elements.name.value, 'Passkey draft');
     assert.ok(select('#setup-totp'));
     assert.match(select('.passkeys').textContent, /Laptop/);

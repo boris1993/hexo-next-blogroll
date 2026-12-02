@@ -188,6 +188,7 @@ Reset to page one on a search edit and fetch with the latest filters after 500 m
 Show an RSuite `Placeholder.Grid` with an accessible localized loading status while waiting for search input or a list response. Keep the search and status controls available while loading, and ignore responses for superseded requests.
 In the settings page, admin can update the password, setup or remove TOTP and Passkeys, and can manage the webhooks.
 Load the account settings, Passkey list, and Webhook list independently. Keep settings panels and forms visible. Use RSuite placeholders and localized loading status for pending data, and enable actions once their data is ready. Retry a failed section independently.
+Keep password changes available while account settings load. Use the username when available to support password-manager autofill.
 Generate and persist independent installation-level keys for Hexo builds and TOTP encryption. Reuse them across restarts and replicas. Authenticated settings can reveal, copy and reset only the build key. A reset replaces it immediately and the interface explains how to update the build environment.
 Encrypt TOTP seeds with the installation key using AES-256-GCM. Protect database backups as sensitive data because they contain both the key and ciphertext.
 During authenticator setup, render the enrollment URI as a QR code in the browser above the manual setup key. Show both only while setup is in progress.

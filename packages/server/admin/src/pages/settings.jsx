@@ -32,7 +32,7 @@ export function Settings({ children }) {
     <VisuallyHidden as="h1">{t('account')}</VisuallyHidden>
     <VStack align="stretch" spacing="1rem">
       <BuildSecretSettings />
-      <PasswordSettings account={account} />
+      <PasswordSettings username={account.data?.username} />
       <AuthenticatorSettings account={account} />
       <PasskeySettings />
       {children}
