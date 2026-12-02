@@ -12,11 +12,6 @@
   "hyperdrive": [
     { "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }
   ],
-  "previews": {
-    "hyperdrive": [
-      { "binding": "HYPERDRIVE", "id": "00000000000000000000000000000001" }
-    ]
-  },
   "triggers": { "crons": ["0 * * * *"] },
   "limits": { "cpu_ms": 30000 }
 }

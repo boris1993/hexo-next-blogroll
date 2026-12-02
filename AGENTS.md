@@ -261,6 +261,7 @@ Keep platform-specific entry points, configuration, and release scripts in the c
 - `docker/` holds the Dockerfile and its matching ignore file. Build from the repository root.
 - `vercel/` is the Vercel project root. Its configuration builds `index.mjs` with `@vercel/node` and rewrites requests to that entry point. The builder runs the wrapper's `vercel-build` script.
 - `cloudflare/` is the Workers Builds root and holds its Wrangler configuration, Worker entry point, and package scripts. Run the `build` script for the admin assets, the `deploy` script for production migration followed by Worker upload, and the `preview` script for uploads with preview bindings and no production migration.
+  Read Hyperdrive IDs from `HYPERDRIVE_ID` for production and `HYPERDRIVE_PREVIEW_ID` for previews. Validate them before migration or upload and pass the selected ID to Wrangler in an ignored temporary configuration.
 
 Keep the application core, admin sources, and database migrations shared. See the [deployment guide](README.md) for each platform's root and commands.
 

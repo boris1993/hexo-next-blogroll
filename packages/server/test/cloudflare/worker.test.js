@@ -13,7 +13,7 @@ import { migrateDatabase } from '../../scripts/db-migrate.js';
 async function startWorker(t, url) {
   const ready = Promise.withResolvers();
   const child = spawn(process.env.TEST_WRANGLER, [
-    'dev', '--config', fileURLToPath(new URL('../../cloudflare/wrangler.jsonc', import.meta.url)),
+    'dev', '--config', fileURLToPath(new URL('../../cloudflare/wrangler.json', import.meta.url)),
     '--local', '--ip', '127.0.0.1', '--port', '0', '--inspector-port', '0', '--test-scheduled',
     '--var', 'BLOGROLL_SITES_LIMIT_PER_MINUTE:3',
   ], {

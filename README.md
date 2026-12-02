@@ -62,7 +62,7 @@ Check the deployment's **Build Logs** if the production migration fails. The Ver
 
 ### Cloudflare Workers
 
-Create a Hyperdrive configuration for the application account with query caching disabled. Paste its ID into `hyperdrive` in the Wrangler configuration. Set `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. MySQL origins must enable `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` globally. The Worker uses a paid CPU budget for Argon2id and runs cleanup hourly. [Wrangler configuration](packages/server/cloudflare/wrangler.jsonc) · [Hyperdrive cache configuration](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/#disable-caching) · [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+Create a Hyperdrive configuration in the same Cloudflare account as the Worker. Use the application database account, disable query caching, and copy the Hyperdrive configuration ID. Set `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. MySQL origins must enable `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` globally. The Worker uses a paid CPU budget for Argon2id and runs cleanup hourly. [Wrangler configuration](packages/server/cloudflare/wrangler.json) · [Hyperdrive cache configuration](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/#disable-caching) · [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 
 Connect the Git repository and open **Settings → Build**. Set these values for the production branch.
 
@@ -72,11 +72,12 @@ Connect the Git repository and open **Settings → Build**. Set these values for
 | Build command | `pnpm run build` |
 | Deploy command | `pnpm run deploy` |
 | Build variable | `NODE_VERSION=24.22.1` |
+| Build secret | `HYPERDRIVE_ID`, the Hyperdrive configuration ID you copied |
 | Build secret | `DATABASE_URL`, the direct connection to the same database configured in Hyperdrive |
 
-If the Worker was connected before these scripts were added, save the commands above in **Settings → Build** and run a build from a commit that includes the Cloudflare wrapper's `package.json`. The deploy script runs the migration before uploading the Worker. If migration fails, open the deployment's **Build logs** in Cloudflare. [Cloudflare wrapper scripts](packages/server/cloudflare/package.json) · [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+Add both secrets under **Settings → Build → Build variables and secrets**. The deploy script checks the ID before running the migration, then passes a temporary configuration to Wrangler. Keep the real ID out of the repository. Open the deployment's **Build logs** if a step fails. [Cloudflare wrapper scripts](packages/server/cloudflare/package.json) · [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets)
 
-For previews, initialize a separate database and put its Hyperdrive ID in `previews.hyperdrive`. Set the **Preview command** to `pnpm run preview` and keep production migration credentials scoped to production builds. [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
+For previews, initialize a separate database and create a separate Hyperdrive configuration for it. Add its ID as the preview build secret `HYPERDRIVE_PREVIEW_ID` and set **Preview command** to `pnpm run preview`. The script uses the preview ID and skips production migration. Keep production migration credentials scoped to production builds. [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
 
 ## Connect a NexT site
 

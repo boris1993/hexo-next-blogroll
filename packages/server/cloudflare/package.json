@@ -5,8 +5,8 @@
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "build": "pnpm --dir .. run build",
-    "deploy": "pnpm --dir .. run db:migrate --deploy && wrangler deploy",
-    "preview": "wrangler preview"
+    "deploy": "node release.js deploy",
+    "preview": "node release.js preview"
   },
   "dependencies": {
     "@boris1993/hexo-next-blogroll-server": "workspace:*"
