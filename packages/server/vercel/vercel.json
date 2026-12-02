@@ -1,17 +1,16 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "devCommand": null,
-  "buildCommand": "pnpm run build",
-  "outputDirectory": "dist",
-  "functions": {
-    "api/blogroll.mjs": {
-      "includeFiles": "dist/**",
-      "maxDuration": 60
+  "builds": [
+    {
+      "src": "index.mjs",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": ["dist/**"]
+      }
     }
-  },
-  "routes": [
-    { "src": "/(.*)", "dest": "/api/blogroll" }
+  ],
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.mjs" }
   ],
   "crons": [
     { "path": "/api/maintenance", "schedule": "0 2 * * *" }

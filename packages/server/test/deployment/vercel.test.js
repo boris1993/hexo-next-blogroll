@@ -10,10 +10,17 @@ import { openDatabase } from '../../core/database/adapter.js';
 import { databaseConfig } from '../../core/database/config.js';
 import { freshDatabase } from '../../test-support/database.js';
 import { vercelHandler } from '../../vercel/handler.js';
+import entrypoint from '../../vercel/index.mjs';
 
 const migrationScript = fileURLToPath(new URL('../../scripts/db-migrate.js', import.meta.url));
 const call = (path, method = 'GET', token = '') => new Request('https://example.test' + path, {
   method, headers: { authorization: token },
+});
+
+test('the Vercel project entry point exposes the maintenance route', async () => {
+  const response = await entrypoint.fetch(call('/api/maintenance'));
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get('www-authenticate'), 'Bearer');
 });
 
 test('Vercel cron requires its own bearer credential before opening the database', async () => {

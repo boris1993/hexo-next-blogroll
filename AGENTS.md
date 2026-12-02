@@ -251,7 +251,7 @@ After the first release, keep deployment-time migrations compatible with the pre
 Keep platform-specific entry points, configuration, and release scripts in the corresponding wrapper under `packages/server/`.
 
 - `docker/` holds the Dockerfile and its matching ignore file. Build from the repository root.
-- `vercel/` is the Vercel project root and holds its configuration and `api/` entry point.
+- `vercel/` is the Vercel project root. Its configuration builds `index.mjs` with `@vercel/node` and rewrites requests to that entry point. The builder runs the wrapper's `vercel-build` script.
 - `cloudflare/` is the Workers Builds root and holds its Wrangler configuration, Worker entry point, and production deploy script.
 
 Keep the application core, admin sources, and database migrations shared. See the [deployment guide](README.md) for each platform's root and commands.
