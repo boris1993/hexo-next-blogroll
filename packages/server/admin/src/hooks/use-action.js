@@ -12,7 +12,7 @@ export function useAction() {
     try {
       await action();
     } catch (error) {
-      setMessage({ key: error.code });
+      setMessage(error);
     } finally {
       setBusy(false);
     }

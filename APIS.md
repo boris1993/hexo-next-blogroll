@@ -18,25 +18,26 @@ A `204` has no body.
 IDs in JSON are positive integers, except opaque authentication flow IDs and WebAuthn values.
 Timestamps are UTC RFC 3339 strings. Request fields are required unless marked optional.
 
-Errors use a stable `code` and a displayable `message`.
-Validation errors may include `field`.
-Clients can translate the code using their own language settings.
+Request errors use a stable, specific `code` and a human-readable `message`. The optional `field` identifies the request field and `line` identifies a known, one-based import source line. Optional `params` carries numeric bounds. The admin portal and public form translate the code and interpolate these fields. They use a localized generic message for unknown errors.
 
 ```json
 {
   "error": {
-    "code": "INVALID_FIELD",
-    "field": "siteUrl",
-    "message": "Enter an HTTPS URL without credentials."
+    "code": "TOO_LONG",
+    "field": "siteDescription",
+    "params": { "max": 100 },
+    "message": "Use at most 100 characters."
   }
 }
 ```
 
-Invalid input returns `400 INVALID_FIELD`. Missing or invalid credentials return `401 UNAUTHENTICATED`.
+Field validation returns HTTP 400. `REQUIRED`, `INVALID_TYPE`, `INVALID_UNICODE`, `LINE_BREAK`, `INVALID_FORMAT`, `INVALID_HTTPS_URL` and `INVALID_WEBHOOK_URL` distinguish causes without requiring consumers to parse the message. `TOO_SHORT` sends `params.min`, and `TOO_LONG`, `TOO_MANY_BYTES` and `TOO_MANY_COLUMNS` send `params.max`. String length counts Unicode code points. `OUT_OF_RANGE` sends both `params.min` and `params.max`.
+
+A request without valid authentication returns `401 UNAUTHENTICATED` where authentication is required.
 A rejected admin origin returns `403 ORIGIN_DENIED`.
 An unknown resource returns `404 NOT_FOUND`. Throttled requests return `429 RATE_LIMITED`.
 Reject malformed JSON with `400 INVALID_JSON` and unsupported body types with `415 UNSUPPORTED_MEDIA_TYPE`.
-JSON bodies over 32 KiB return `413 PAYLOAD_TOO_LARGE`.
+JSON bodies over 32 KiB return `413 PAYLOAD_TOO_LARGE` with `params.max: 32768`.
 Unexpected failures use `500 INTERNAL_ERROR`.
 On Vercel and Cloudflare Workers, requests that need an unavailable or uninitialized database can return `503 DATABASE_UNAVAILABLE`.
 Route-specific codes below use the same envelope.
@@ -70,7 +71,7 @@ The preflight and every submit response include `Access-Control-Allow-Origin: *`
    Reject NUL and ill-formed Unicode. The Turnstile token accepts up to 2048 characters.
    Reject invalid input before contacting Cloudflare.
    Trim the site fields.
-   `siteName` and `siteDescription` each accept 1 to 20 Unicode code points after trimming.
+   After trimming, `siteName` accepts 1 to 20 Unicode code points and `siteDescription` accepts 1 to 100.
 2. Require an absolute HTTPS URL with a `https://` prefix (scheme compared case-insensitively), a host and no credentials for each URL field.
    Validate locally with the WHATWG URL parser.
    Store `url.href`, including any path, query or fragment.
@@ -84,7 +85,7 @@ The preflight and every submit response include `Access-Control-Allow-Origin: *`
 4. Insert a pending site and return `201 {"status":"pending"}` after commit.
    A conflict on the same normalized site URL returns `409 SITE_URL_EXISTS`, including while the existing row is in the trash.
    A favicon can be shared by multiple sites.
-   If the database rejects an oversized URL, return `400 INVALID_FIELD` for that field. [URL storage limits](DATABASE_SCHEMA.md#sites)
+   If the database rejects an oversized URL, return `400 TOO_MANY_BYTES` with `params.max: 2048` for that field. [URL storage limits](DATABASE_SCHEMA.md#sites)
 
 Before sending, the form rejects the target linkgrid delimiter in any of the four site fields.
 It uses the default pipe character when it cannot detect a delimiter.
@@ -218,9 +219,19 @@ The default request `GET /api/admin/v1/sites?q=Hexo` returns only the pending si
 
 `POST /api/admin/v1/sites/import` accepts JSON with `source` containing one or more complete `linkgrid` or `lg` blocks. It reads the delimiter and comment marker from each block and skips `{% generate_linkgrid %}`. Each row supplies a name and site address, followed by an optional description and favicon. Import keeps field values as entered, with surrounding whitespace trimmed. Omitted fields stay empty, and addresses keep their original spelling and relative paths. The existing 32 KiB JSON request limit applies.
 
-The route requires an admin session and the same origin. It inserts the links as approved in one transaction and returns `201` with `changedCount` and `approvedListChanged: true`. The published list is invalidated after commit, then the portal can offer deployment. A malformed row or a duplicate site address aborts the entire import. Existing links, including deleted ones, retain their state.
+The route requires an admin session and the same origin. It validates the complete batch, then inserts new addresses as approved in one transaction. An exact, case-sensitive address match skips that pasted row, whether it occurs earlier in the same input or already exists in the database. Existing records keep their data and state, including pending and deleted records. Malformed input and other write failures abort the batch.
 
-`400 INVALID_LINKGRID` identifies malformed input or input with no importable rows. `400 INVALID_IMPORT_ROW` includes a one-based `error.line` and may include `error.field`. A duplicate returns `409 SITE_URL_EXISTS`.
+The response contains `changedCount`, `approvedListChanged` and a `skipped` array. Each skipped row contains the pasted `siteName` and `siteUrl`, in input order. The response is `201` when new rows were saved and `200` when every row was skipped. Only a committed addition increments the published revision and invalidates its cache.
+
+```json
+{
+  "changedCount": 1,
+  "approvedListChanged": true,
+  "skipped": [{ "siteName": "Existing blog", "siteUrl": "https://example.com/" }]
+}
+```
+
+`400 INVALID_LINKGRID` identifies malformed blocks or input with no importable rows. A missing name or address returns `400 REQUIRED`, a row with too many fields returns `400 TOO_MANY_COLUMNS`, and an oversized address returns `400 TOO_MANY_BYTES`. Row-level errors include a one-based `line` and the affected `field` when known. The portal shows skipped rows in a two-column table and waits for dismissal before offering deployment.
 
 ### Approve, delete and restore
 
@@ -281,7 +292,7 @@ Accept at most one step of clock drift in either direction and consume each acce
 A setup cannot replace an active enrollment (`409 TOTP_ALREADY_ENABLED`).
 Disabling TOTP and recovery-code operations require active TOTP (`409 TOTP_DISABLED`).
 To disable TOTP, send the current six-digit authenticator code in the JSON body.
-A missing `totpCode` returns `400 INVALID_FIELD`.
+A missing `totpCode` returns `400 REQUIRED` with `field: "totpCode"`.
 An incorrect, expired or already used code returns `400 INVALID_TOTP`.
 On failure, keep the enrollment and recovery code.
 On success, also clear any pending TOTP setup for the admin.

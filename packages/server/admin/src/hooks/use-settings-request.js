@@ -11,7 +11,7 @@ export function useSettingsRequest(load, enabled = true) {
     let active = true;
     load().then(
       data => { if (active) setResult({ data }); },
-      error => { if (active) setResult({ error: { key: error.code } }); },
+      error => { if (active) setResult({ error }); },
     );
     return () => { active = false; };
   }, [load, enabled, attempt]);

@@ -54,6 +54,8 @@ html { scrollbar-gutter: stable; }
 .moderation th, .moderation td { text-align: start; padding: .65rem .5rem; border-bottom: 1px solid var(--rs-divider-border); }
 .moderation td:nth-child(2) { min-width: 10rem; overflow-wrap: anywhere; }
 #sites-empty, #sites-error { padding: 2rem .5rem; text-align: center; }
+.import-skipped { width: 100%; table-layout: fixed; border-collapse: collapse; overflow-wrap: anywhere; }
+.import-skipped th, .import-skipped td { text-align: start; vertical-align: top; padding: .5rem; border-bottom: 1px solid var(--rs-divider-border); }
 .toast-stack {
   position: fixed;
   display: grid;

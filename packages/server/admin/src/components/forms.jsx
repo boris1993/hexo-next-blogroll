@@ -3,12 +3,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Message, Text } from 'rsuite';
+import { formatRequestError } from '../i18n/request-error.js';
 
-export function Feedback({ message }) {
+export function Feedback({ message, nameLabel }) {
   const { t } = useTranslation();
   if (!message) return null;
   return <Message type="error" role="alert" my={12}>
-    {t([message.key ?? 'requestError', 'requestError'])}
+    {formatRequestError(t, message, { nameLabel })}
   </Message>;
 }
 

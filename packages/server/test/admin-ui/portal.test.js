@@ -97,7 +97,9 @@ function mockApi(t, handle) {
     assert.equal(options.credentials, 'same-origin');
     if (body) assert.equal(options.headers['Content-Type'], 'application/json');
     calls.push({ path, method: options.method, body });
-    const [status, response] = await handle(path, options.method, body);
+    const result = await handle(path, options.method, body);
+    if (result instanceof Response) return result;
+    const [status, response] = result;
     return status === 204 ? new Response(null, { status }) : Response.json(response, { status });
   });
 }
@@ -402,9 +404,9 @@ test('copying a hidden build secret starts the clipboard write before the reques
   assert.equal(select('#build-secret').type, 'password');
   assert.equal(select('#build-secret').value, '');
 
-  response = reject('INVALID_FIELD');
+  response = reject('INVALID_FORMAT');
   await click('#copy-secret');
-  assert.equal(select('#build-secret-settings [role=alert]').textContent, messages('en').INVALID_FIELD);
+  assert.equal(select('#build-secret-settings [role=alert]').textContent, messages('en').INVALID_FORMAT);
   assert.equal(select('#build-secret').value, '');
 });
 
@@ -550,18 +552,26 @@ test('settings update the password, enroll an authenticator, replace the code an
     'otpauth://totp/Blogroll:Owner?secret=GEZDGNBVGY3TQOJQ&issuer=Blogroll',
   ];
   let setup = 0;
+  let passwordAttempts = 0;
   mockApi(t, (path, method, body) => {
     if (method === 'GET') return settingsResponses[path];
     if (path === totp + '/setup' && method === 'POST') return [200, { flowId: 'flow-' + setup, otpauthUri: enrollment[setup++] }];
     if (path === totp + '/confirm' && method === 'POST') return [200, { recoveryCode: 'first' }];
     if (path === totp + '/recovery-code' && method === 'POST') return [200, { recoveryCode: 'second' }];
     if (path === totp + '/disable' && method === 'POST') return body.totpCode === '000000' ? rejectedCode.promise : [204];
-    if (path === settings + '/password' && method === 'PATCH') return [204];
+    if (path === settings + '/password' && method === 'PATCH') {
+      return passwordAttempts++ ? [204] : [400, { error: {
+        code: 'TOO_SHORT', field: 'newPassword', params: { min: 6 }, message: 'raw password error',
+      } }];
+    }
     assert.fail('Unexpected request ' + method + ' ' + path);
   });
   await open('/admin/settings');
   const passwords = { currentPassword: 'old password value', newPassword: 'new password value' };
   await submit('#password-form', passwords);
+  assert.equal(select('#password-form [role=alert]').textContent, 'New password. Use at least 6 characters.');
+  assert.equal(select('#newPassword').value, passwords.newPassword);
+  await click('#password-form [type=submit]');
   assert.deepEqual(calls.at(-1), { path: settings + '/password', method: 'PATCH', body: passwords });
   assert.equal(select('#newPassword').value, '');
   assert.equal(select('#password-form [role=status]'), null);
@@ -689,7 +699,7 @@ test('Passkey rename validates the name, keeps failed changes editable, and upda
   select(input).value = '   ';
   await click(form + ' [type=submit]');
   assert.equal(attempts, 0);
-  assert.equal(select(form + ' [role=alert]').textContent, messages('en').INVALID_FIELD);
+  assert.equal(select(form + ' [role=alert]').textContent, 'Passkey name. This field is required.');
   await submit(form, { name: '  Work laptop  ' });
   const expected = { path: passkeys + '/7', method: 'PATCH', body: { name: 'Work laptop' } };
   assert.deepEqual(calls.at(-1), expected);
@@ -812,13 +822,17 @@ function mockModeration(t, handle) {
   });
 }
 
-test('the import dialog preserves the source on errors and describes the failing line in each language', async t => {
+test('the import dialog preserves the source and localizes field, line and column errors', async t => {
   const source = '{% lg %}\nSite | https://example.test | Notes | /favicon.ico\n{% endlg %}';
-  const validation = { code: 'INVALID_IMPORT_ROW', line: 2 };
-  mockModeration(t, path => path === siteImport ? [400, { error: validation }] : [200, { items: [], total: 0 }]);
+  let response;
+  mockModeration(t, path => path === siteImport ? response : [200, { items: [], total: 0 }]);
   await open('/admin');
 
-  for (const language of Object.keys(languages)) {
+  for (const [language, fieldError, columnsError] of [
+    ['en', 'Line 2. Site URL. This field is required.', 'Line 3. NexT linkgrid source. Use at most 4 columns.'],
+    ['zh-hans', '第 2 行。网站链接。此项为必填项。', '第 3 行。NexT linkgrid 源码。每行最多可填写 4 列。'],
+    ['zh-hant', '第 2 行。網站網址。此欄位為必填。', '第 3 行。NexT linkgrid 原始碼。每行最多可填寫 4 欄。'],
+  ]) {
     await chooseLanguage(language);
     await click('#open-link-import');
     const dialog = select('[role=dialog]');
@@ -834,9 +848,19 @@ test('the import dialog preserves the source on errors and describes the failing
     assert.equal(select('label[for=link-import-source]'), null);
     assert.equal(form.elements.source.getAttribute('aria-label'), translation.importSource);
     assert.equal(form.elements.source.placeholder, '{% linkgrid %}\n...\n{% endlinkgrid %}');
+    response = [400, { error: { code: 'REQUIRED', field: 'siteUrl', line: 2, message: 'raw response' } }];
     await submit('#link-import-form', { source });
     assert.deepEqual(calls.at(-1), { path: siteImport, method: 'POST', body: { source } });
-    assert.equal(dialog.querySelector('[role=alert]').textContent, translation.invalidImportLine.replace('{{line}}', '2'));
+    assert.equal(dialog.querySelector('[role=alert]').textContent, fieldError);
+    response = [400, { error: { code: 'TOO_MANY_COLUMNS', field: 'source', params: { max: 4 }, line: 3 } }];
+    await click('#link-import-form [type=submit]');
+    assert.equal(dialog.querySelector('[role=alert]').textContent, columnsError);
+    response = [400, { error: { code: 'unknown', field: 'source', line: 3, message: 'raw response' } }];
+    await click('#link-import-form [type=submit]');
+    assert.equal(dialog.querySelector('[role=alert]').textContent, translation.requestError);
+    response = new Response('<p>raw upstream response</p>', { status: 502 });
+    await click('#link-import-form [type=submit]');
+    assert.equal(dialog.querySelector('[role=alert]').textContent, translation.requestError);
     assert.equal(form.elements.source.value, source);
     assert.equal(form.querySelector('[type=submit]').disabled, false);
     await click('#link-import-form button:not([type=submit])');
@@ -872,7 +896,7 @@ test('importing refreshes the first approved page and offers deployment after su
   assert.equal(select('#deployment-toast'), null);
   assert.equal(siteRequests().length, 2);
 
-  await act(async () => pending.resolve([201, { changedCount: 1, approvedListChanged: true }]));
+  await act(async () => pending.resolve([201, { changedCount: 1, approvedListChanged: true, skipped: [] }]));
   assert.equal(select('[role=dialog]'), null);
   assert.equal(select('#moderation-result').textContent, en.importResult_one);
   assert.equal(siteRequests().at(-1).path, '/api/admin/v1/sites?status=approved&page=1&limit=10');
@@ -882,6 +906,71 @@ test('importing refreshes the first approved page and offers deployment after su
 
   await click('#open-link-import');
   assert.equal(select('#link-import-source').value, '');
+});
+
+test('skipped imports show a localized two-column result and only mixed imports refresh and offer deployment', async t => {
+  const skipped = [
+    { siteName: '<b>Duplicate name</b>', siteUrl: 'javascript:alert(1)', siteDescription: 'Hidden description' },
+    { siteName: 'Same address', siteUrl: 'javascript:alert(1)', faviconUrl: 'Hidden favicon' },
+  ];
+  const source = '{% lg %}\nDuplicate name | javascript:alert(1)\n{% endlg %}';
+  let changedCount = 0;
+  mockApi(t, (path, method, body) => {
+    if (path === siteImport) {
+      assert.equal(method, 'POST');
+      assert.deepEqual(body, { source });
+      return [changedCount ? 201 : 200, { changedCount, approvedListChanged: changedCount > 0, skipped }];
+    }
+    if (path === webhookStatus) return [200, { webhooksEnabled: true }];
+    if (path === webhooks) return [200, [{ id: 1, name: 'Blog', hostname: 'blog.example' }]];
+    const params = new URL(path, 'https://owner.test').searchParams;
+    return list(params.get('status') === 'approved' ? [sampleSites[1]] : [], params);
+  });
+  await open('/admin');
+  await change('site-status', 'deleted');
+  const requestsBeforeImport = calls.length;
+  await click('#open-link-import');
+  await submit('#link-import-form', { source });
+  assert.equal(select('#link-import-form'), null);
+  assert.equal(calls.length, requestsBeforeImport + 1);
+  const result = select('[role=dialog]');
+  const table = result.querySelector('table');
+  assert.deepEqual([...table.querySelectorAll('tbody tr')].map(row => [...row.cells].map(cell => cell.textContent)),
+    skipped.map(site => [site.siteName, site.siteUrl]));
+  assert.equal(table.querySelector('a, b, img'), null);
+  assert.equal(select('#moderation-result'), null);
+  assert.equal(select('#deployment-toast'), null);
+  for (const [language, summary] of [
+    ['en', 'Imported 0 links. Skipped 2 duplicate links.'],
+    ['zh-hans', '已导入 0 条友情链接。 已跳过 2 条重复链接。'],
+    ['zh-hant', '已匯入 0 筆友情連結。 已略過 2 筆重複連結。'],
+  ]) {
+    await chooseLanguage(language);
+    const locale = messages(language);
+    assert.equal(select('#link-import-result-title').textContent, locale.importResultsTitle);
+    assert.equal(select('#link-import-summary').textContent, summary);
+    assert.deepEqual([...table.querySelectorAll('th')].map(header => header.textContent),
+      [locale.validationSiteName, 'URL']);
+    assert.equal(select('#close-link-import-result').textContent, locale.close);
+  }
+  await click('#close-link-import-result');
+  assert.equal(select('[role=dialog]'), null);
+  assert.equal(calls.length, requestsBeforeImport + 1);
+  assert.equal(select('#deployment-toast'), null);
+
+  changedCount = 1;
+  await chooseLanguage('en');
+  await click('#open-link-import');
+  await submit('#link-import-form', { source });
+  assert.equal(select('#link-import-summary').textContent, 'Imported 1 link. Skipped 2 duplicate links.');
+  assert.equal(siteRequests().at(-1).path, '/api/admin/v1/sites?status=approved&page=1&limit=10');
+  assert.match(select('.moderation table').textContent, /Site 2/);
+  assert.equal(select('#moderation-result'), null);
+  assert.equal(select('#deployment-toast'), null);
+  await click('#close-link-import-result');
+  assert.equal(select('[role=dialog]'), null);
+  assert.ok(select('#confirm-deploy'));
+  assert.equal(calls.some(({ path }) => path === webhooks + '/deploy'), false);
 });
 
 test('moderation selection follows the visible page and clears on pagination, filters and search', async t => {

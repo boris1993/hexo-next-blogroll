@@ -4,8 +4,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, HStack, Input, Notification, Panel, Placeholder, SelectPicker, VisuallyHidden } from 'rsuite';
 import { moderate, request } from '../api/client.js';
-import { ImportSites } from '../components/import-sites.jsx';
+import { ImportResult, ImportSites } from '../components/import-sites.jsx';
 import { eligible, SiteTable } from '../components/site-table.jsx';
+import { formatRequestError } from '../i18n/request-error.js';
 
 export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChange, children }) {
   const { t } = useTranslation();
@@ -14,9 +15,10 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
   const [composing, setComposing] = useState(false);
   const requestVersion = useRef(0);
   const [result, setResult] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [listError, setListError] = useState(null);
   const [selected, setSelected] = useState([]);
   const [notice, setNotice] = useState(null);
+  const [importResult, setImportResult] = useState(null);
   const { status, q, page, limit } = filters;
   const trashed = status === 'deleted';
   const operations = trashed ? ['restore'] : ['approve', 'delete'];
@@ -40,7 +42,7 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
       } else {
         setResult(data);
       }
-    }).catch(() => { if (requestVersion.current === version) setFailed(true); });
+    }).catch(error => { if (requestVersion.current === version) setListError(error); });
     return () => { requestVersion.current++; };
   }, [filters, searchPending]);
 
@@ -53,7 +55,7 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
   function reload(changes = {}) {
     requestVersion.current++;
     setSelected([]);
-    setFailed(false);
+    setListError(null);
     setResult(null);
     setFilters(current => ({ ...current, ...changes }));
   }
@@ -81,9 +83,24 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
 
   function imported(response) {
     onCloseImport();
-    setSearchPending(false);
-    setComposing(false);
-    complete('importResult', response, { status: 'approved', q: '', page: 1 });
+    setNotice(null);
+    const { skipped, changedCount, approvedListChanged } = response;
+    if (changedCount) {
+      setSearchPending(false);
+      setComposing(false);
+      reload({ status: 'approved', q: '', page: 1 });
+    }
+    if (skipped.length) {
+      setImportResult(response);
+    } else {
+      setNotice({ key: 'importResult', changedCount });
+      if (approvedListChanged) onPublishedChange();
+    }
+  }
+
+  function dismissImportResult() {
+    setImportResult(null);
+    if (importResult.approvedListChanged) onPublishedChange();
   }
 
   async function mutate(operation, id) {
@@ -93,7 +110,7 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
       const response = await moderate(operation, id ? [id] : selectedFor(operation), !id);
       complete(operation + 'Result', response);
     } catch (error) {
-      setNotice({ error: error.code === 'NOT_FOUND' ? 'siteNotFound' : error.code || 'requestError' });
+      setNotice({ error });
     } finally {
       setBusy(false);
     }
@@ -115,7 +132,8 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
           data={['all', 'pending', 'approved', 'deleted'].map(key => ({ value: key, label: t(key) }))}
           onChange={status => filter({ status })} />
       </HStack>
-      {failed ? <div id="sites-error" role="alert"><p>{t('listFailed')}</p>
+      {listError ? <div id="sites-error" role="alert">
+        <p>{formatRequestError(t, listError, { fallback: 'listFailed' })}</p>
         <Button onClick={() => reload()}>{t('retry')}</Button></div>
         : !result ? <div role="status">
           <VisuallyHidden>{t('loading')}</VisuallyHidden>
@@ -142,11 +160,12 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
     </Panel>
   </main>
     {importing && <ImportSites onClose={onCloseImport} onImport={imported} />}
+    {importResult && <ImportResult result={importResult} onClose={dismissImportResult} />}
     <div className="toast-stack">
       {notice && <Notification id="moderation-result" type={notice.error ? 'error' : 'success'}
         role={notice.error ? 'alert' : 'status'}>
         {notice.error ? <>
-          {t([notice.error, 'requestError'])}
+          {formatRequestError(t, notice.error, { notFound: 'siteNotFound' })}
           <Button appearance="link" onClick={() => filter({ page })}>{t('refresh')}</Button>
         </> : t(notice.key, { count: notice.changedCount })}
       </Notification>}

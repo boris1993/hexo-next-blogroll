@@ -3,6 +3,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, HStack, Message, Notification, Text } from 'rsuite';
+import { formatRequestError } from '../i18n/request-error.js';
 
 export function DeploymentToast({ deployment }) {
   const { t } = useTranslation();
@@ -17,10 +18,10 @@ export function DeploymentToast({ deployment }) {
         onClick={dismiss}>×</Button>
     </HStack>}>
     {toast.previousSuccess && <Message type="success" role="status">{t('deploySuccess')}</Message>}
-    {toast.message && <p>{t([toast.message, 'requestError'])}</p>}
+    {toast.error && <p>{formatRequestError(t, toast.error)}</p>}
     {toast.failures && <ul>{toast.failures.map(target => <li key={target.id}>
-      <strong>{target.name}</strong>{' (#' + target.id + ') · '}{target.code === 'HTTP_ERROR'
-        ? t('HTTP_ERROR', { status: target.httpStatus }) : t(target.code)}
+      <strong>{target.name}</strong>{' (#' + target.id + ') · '}
+      {formatRequestError(t, { code: target.code, status: target.httpStatus })}
     </li>)}</ul>}
     {toast.kind !== 'success' && <Button id={retry ? 'retry-deploy' : 'confirm-deploy'} appearance="primary"
       disabled={!available} loading={busy} onClick={() => deploy(retry)}>{retry ? t('retryAll') : t('deployNow')}</Button>}

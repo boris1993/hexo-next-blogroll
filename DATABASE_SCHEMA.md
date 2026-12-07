@@ -37,15 +37,15 @@ D1 represents generated IDs as SQLite `INTEGER PRIMARY KEY AUTOINCREMENT`, text 
 | `is_approved`      | Boolean                    | Default `false`. Preserved through delete and restore.                                            |
 | `deleted_at`       | UTC instant, nullable      | Default `NULL`. Set once on transition to trash.                                                  |
 
-Public submissions store the full WHATWG `url.href` for both URL fields and cap names and descriptions at 20 code points. Admin imports keep the source addresses and optional fields.
+Public submissions store the full WHATWG `url.href` for both URL fields and cap names at 20 Unicode code points and descriptions at 100. Admin imports keep the source addresses and optional fields.
 Measure each serialized URL in UTF-8 bytes before HTML escaping.
 The limit is 2048 bytes per URL, inclusive.
-If either value exceeds the limit, reject the submission with `400 INVALID_FIELD` for the corresponding API field.
+If either value exceeds the limit, reject the submission with `400 TOO_MANY_BYTES` with the corresponding API field and byte limit.
 Store accepted URLs without truncation.
 
 Create a database-level `UNIQUE (site_url)` constraint on the entire column.
 The constraint covers all rows, including soft-deleted sites, and arbitrates concurrent submissions.
-A duplicate normalized site URL maps to `409 SITE_URL_EXISTS`.
+A duplicate normalized site URL from the public form maps to `409 SITE_URL_EXISTS`. Admin imports skip exact duplicate URLs and report the pasted rows in the result.
 For example, `https://EXAMPLE.com` and `https://example.com/` normalize to the same value.
 `/zh` and `/ZH` on that host remain distinct.
 

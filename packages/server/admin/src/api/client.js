@@ -10,11 +10,14 @@ export async function request(path, method = 'GET', data) {
   }
   const response = await fetch(path, options);
   if (response.status === 204) return;
-  const body = await response.json();
+  const body = await response.json().catch(error => {
+    if (response.ok) throw error;
+  });
   if (!response.ok) {
-    const error = new Error(body.error?.message);
-    error.code = body.error?.code;
-    error.line = body.error?.line;
+    const { code, message, field, line, params } = body?.error ?? {};
+    const error = Object.assign(new Error(typeof message === 'string' ? message : 'Request failed'), {
+      status: response.status, code, field, line, params,
+    });
     if (error.code === 'UNAUTHENTICATED' && path.startsWith('/api/admin/')) {
       window.location.replace('/admin/login');
     }

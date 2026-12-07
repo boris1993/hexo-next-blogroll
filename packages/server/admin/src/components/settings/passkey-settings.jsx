@@ -19,8 +19,11 @@ function RenamePasskey({ passkey, onClose, onSave }) {
   function save({ name }) {
     return action.run(async () => {
       const trimmedName = name.trim();
-      if (!trimmedName || [...trimmedName].length > 32768) {
-        throw Object.assign(new Error('Invalid passkey name'), { code: 'INVALID_FIELD' });
+      if (!trimmedName) {
+        throw Object.assign(new Error('Empty passkey name'), { code: 'REQUIRED', field: 'name' });
+      }
+      if ([...trimmedName].length > 32768) {
+        throw Object.assign(new Error('Long passkey name'), { code: 'TOO_LONG', field: 'name', params: { max: 32768 } });
       }
       const saved = await request(passkeys + '/' + passkey.id, 'PATCH', { name: trimmedName });
       onSave(saved);
@@ -33,7 +36,7 @@ function RenamePasskey({ passkey, onClose, onSave }) {
       <Modal.Body>
         <Field ref={nameInput} id="passkey-name" name="name" label={t('passkeyName')}
           defaultValue={passkey.name} autoComplete="off" readOnly={action.busy} />
-        <Feedback message={action.message} />
+        <Feedback message={action.message} nameLabel="passkeyName" />
       </Modal.Body>
       <Modal.Footer>
         <Submit busy={action.busy} disabled={action.busy}>{t('save')}</Submit>

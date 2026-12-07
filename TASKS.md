@@ -184,4 +184,5 @@ The integrated suite reached 95.96% branch coverage. A repeat exposed an intermi
 ## Follow-up: Import NexT link grids
 
 - [x] Import both NexT link-grid tags using NexT’s row format and save the original addresses and optional fields as approved links.
-- [x] Add the localized import dialog and verify atomic imports, duplicate rejection and cache refresh on MySQL, PostgreSQL and local Wrangler D1.
+- [x] Verify atomic imports, duplicate skips and cache refresh on MySQL, PostgreSQL and local Wrangler D1. Show skipped names and URLs in a localized result dialog.
+- [x] Use structured request errors with localized field names and bounds in the public form and admin portal.

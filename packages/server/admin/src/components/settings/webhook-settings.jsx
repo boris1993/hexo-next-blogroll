@@ -7,11 +7,13 @@ import { request, webhooks, webhookStatus } from '../../api/client.js';
 import { Feedback, Field, onForm, Submit } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
 import { useSettingsToast } from '../../hooks/use-settings-toast.jsx';
+import { formatRequestError } from '../../i18n/request-error.js';
 import { SettingsPlaceholder } from './settings-placeholder.jsx';
 
-function WebhookLoadError({ retry }) {
+function WebhookLoadError({ error, retry }) {
   const { t } = useTranslation();
-  return <div><p role="alert">{t('webhookLoadFailed')}</p><Button onClick={retry}>{t('retry')}</Button></div>;
+  return <div><p role="alert">{formatRequestError(t, error, { fallback: 'webhookLoadFailed' })}</p>
+    <Button onClick={retry}>{t('retry')}</Button></div>;
 }
 
 export function WebhookSettings({ deployment }) {
@@ -57,7 +59,7 @@ export function WebhookSettings({ deployment }) {
   return <Panel as="section" bordered id="webhook-settings">
     <h2>{t('webhooks')}</h2>
     <VStack align="stretch" spacing="1rem">
-      {enabled.failed ? <WebhookLoadError retry={() => refresh(['enabled'])} />
+      {enabled.error ? <WebhookLoadError error={enabled.error} retry={() => refresh(['enabled'])} />
         : enabled.data === undefined ? <SettingsPlaceholder rows={1} />
           : <Toggle id="webhooks-enabled" self="flex-start" checked={enabled.data} disabled={switchAction.busy}
             onChange={nextEnabled => switchAction.run(async () => {
@@ -65,7 +67,7 @@ export function WebhookSettings({ deployment }) {
               await refresh(['enabled']);
             })}>{t('webhooksEnabled')}</Toggle>}
       <Feedback message={switchAction.message} />
-      {targets.failed ? <WebhookLoadError retry={() => refresh(['targets'])} />
+      {targets.error ? <WebhookLoadError error={targets.error} retry={() => refresh(['targets'])} />
         : !targets.data ? <SettingsPlaceholder rows={3} /> : <>
           {enabled.data && !targets.data.length && <Message id="webhook-warning" type="warning" role="status">{t('noTargets')}</Message>}
           {targets.data.length > 0 && <List size="sm" className="webhook-list">{targets.data.map(target => <List.Item key={target.id}>
@@ -92,7 +94,7 @@ export function WebhookSettings({ deployment }) {
           {editing && <Button appearance="subtle" disabled={action.busy} onClick={() => setEditing(null)}>{t('cancel')}</Button>}
         </HStack>
       </form>
-      {!removing && <Feedback message={action.message} />}
+      {!removing && <Feedback message={action.message} nameLabel="webhookName" />}
     </VStack>
     {removing && <Modal open size="xs" role="alertdialog" aria-describedby="remove-webhook-warning" backdrop="static"
       onClose={action.busy ? undefined : cancelRemove} onEntered={() => cancelRemoveButton.current?.focus()}>

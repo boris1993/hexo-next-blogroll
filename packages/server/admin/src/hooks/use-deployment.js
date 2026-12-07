@@ -23,8 +23,8 @@ export function useDeployment() {
       let result;
       try {
         result = { data: await loadConfig[section]() };
-      } catch {
-        result = { failed: true };
+      } catch (error) {
+        result = { error };
       }
       if (revision.current[section] === version) {
         setConfig(current => ({ ...current, [section]: result }));
@@ -59,7 +59,7 @@ export function useDeployment() {
       const failures = results.filter(target => !target.ok);
       setOutcome(failures.length ? { kind: 'retry', failures } : { kind: 'success' });
     } catch (error) {
-      setOutcome({ kind: 'retry', message: error.code || 'requestError' });
+      setOutcome({ kind: 'retry', error });
       if (error.code === 'WEBHOOKS_DISABLED' || error.code === 'NO_WEBHOOKS') setConfig({});
       refresh();
     } finally {

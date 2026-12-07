@@ -69,7 +69,7 @@ The plugin providing a customized tag `{% blogroll_submit_form %}` for indicatin
 Only one form can be injected in the page, throw error if duplicated.
 The form must be in the page specified by `blogrollPage`, otherwise ignored.
 The form collects the site's name, description, URL, and favicon, and protected by CloudFlare Turnstile.
-Site name and description only accepts a single line text up to 20 characters. Line breaks are not allowed.
+Accept single-line text of up to 20 Unicode code points for a site name and 100 for a description.
 Site URL and favicon shouldn't contain username and password, only accepts HTTPS URL.
 Block the submission if any of the site-related field contains the linkgrid delimiter (check with the default delimiter if not detected).
 Notify the user about the submission result with an user-friendly message in an alert.
@@ -120,7 +120,7 @@ For each supported deployment target, the admin panel and the APIs are released 
 It will provide the following versioned APIs:
 - `POST /api/v1/submit`: receives the blog submitted by the form.
   - Site name, description, URL, favicon are not empty
-  - Site name and description only accepts a single line text up to 20 characters.
+  - Accept single-line text of up to 20 Unicode code points for a site name and 100 for a description.
   - Site URL and favicon is a valid HTTPS URL without credentials (only validate statically, DO NOT TRY TO ACCESS for preventing SSRF)
   - Call CloudFlare Turnstile Site Verify with the secret key configured against the Turnstile token in the request
   - Should perform basic checks first (Turnstile token, site name, description, URL, favicon are not empty) and fail fast
@@ -181,10 +181,10 @@ There should be 2 pages in the admin panel, one is the link management, another 
 Use “Manage links” and “Settings” in English, “友情链接管理” and “设置” in Simplified Chinese, and “友情連結管理” and “設定” in Traditional Chinese. Apply these labels to navigation, headings and browser titles.
 Enable approval only for pending live rows, deletion for live rows, and restoration for trash rows. Bulk controls act on the eligible subset of the selection.
 Show a short bottom-right result toast using the operation and actual changed count. Keep persistent deployment confirmation and retry prompts separate from these results so neither replaces the other.
-Show settings operation success messages as short bottom-right RSuite Message toasts. Keep errors next to the form or in the dialog where the user can retry.
+Show settings operation success messages as short bottom-right RSuite Message toasts. Keep errors next to the form or in the dialog where the user can retry. Use a specific API error code and include the affected field, import line and numeric bounds when known. Format the error in the client’s language from these structured values. Keep the API message readable for direct calls.
 Use everyday language in toasts to explain what happened and what to do next. Keep recognizable terms such as “timed out” and “connection failed”, with diagnostic details in a supporting role. Describe a successful webhook trigger separately from deployment completion.
 In the link management page, admin can view links stored in the database. Links should be displayed in a table with pagination.
-Offer link import in an RSuite Modal. Follow NexT's linkgrid row format and tokenize tag arguments without executing templates. Keep addresses and optional fields as pasted, without applying rendering defaults or public-form limits to imports. Insert the complete batch as approved. Reject duplicates atomically, including URLs in the trash. Refresh the approved list, show the actual imported count, and reuse the deployment confirmation flow after commit.
+Offer link import in an RSuite Modal. Follow NexT's linkgrid row format and tokenize tag arguments without executing templates. Keep addresses and optional fields as pasted, without applying rendering defaults or public-form limits to imports. Validate the whole batch, then insert new addresses as approved in one transaction. Skip exact duplicates, including URLs in the trash. Report the actual imported count and show skipped rows in a dialog with just the pasted site name and URL. Refresh the approved list only after additions, and wait for the results dialog to close before offering deployment.
 Support fuzzy search and filters for all live links, pending review, approved links, and deleted links. Label the `all` and `deleted` filters “All” and “Deleted” in English, “全部” and “已删除” in Simplified Chinese, and “全部” and “已刪除” in Traditional Chinese.
 Reset to page one on a search edit and fetch with the latest filters after 500 ms without input, including when the search is cleared. Wait for input method composition to finish before starting the timer. Apply any status change during that wait to the same request.
 Show an RSuite `Placeholder.Grid` with an accessible localized loading status while waiting for search input or a list response. Keep the search and status controls available while loading, and ignore responses for superseded requests.
