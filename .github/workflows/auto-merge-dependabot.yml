@@ -1,0 +1,93 @@
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  scope:
+    name: Detect updated components
+    runs-on: ubuntu-latest
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    outputs:
+      components: ${{ steps.components.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Detect components from the PR and lockfile
+        id: components
+        run: |
+          components=$(ruby .github/scripts/dependabot-components.rb HEAD^1 HEAD)
+          echo "list=$components" >> "$GITHUB_OUTPUT"
+
+  validate:
+    name: Validate ${{ matrix.component }}
+    needs: scope
+    if: needs.scope.outputs.components != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        component: ${{ fromJSON(needs.scope.outputs.components) }}
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - name: Use Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '^24.22.1'
+          cache: pnpm
+      - name: Install component dependencies
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          case "$COMPONENT" in
+            docs) set -- --filter docs ;;
+            plugin) set -- --filter @boris1993/hexo-next-blogroll ;;
+            server) set -- --filter './packages/server' --filter './packages/server/**' ;;
+            *) exit 1 ;;
+          esac
+          pnpm "$@" install --frozen-lockfile
+      - name: Build docs
+        if: matrix.component == 'docs'
+        env:
+          NODE_OPTIONS: --max_old_space_size=4096
+        run: pnpm --filter docs run docs:build
+      - name: Test plugin
+        if: matrix.component == 'plugin'
+        run: pnpm --filter @boris1993/hexo-next-blogroll test
+      - name: Build server admin
+        if: matrix.component == 'server'
+        run: pnpm --filter @boris1993/hexo-next-blogroll-server build
+      - name: Test server
+        if: matrix.component == 'server'
+        run: pnpm --filter @boris1993/hexo-next-blogroll-server test
+
+  dependabot:
+    name: Enable Dependabot auto-merge
+    runs-on: ubuntu-latest
+    needs: validate
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable squash auto-merge
+        run: gh pr merge --auto --squash --match-head-commit "$PR_HEAD_SHA" "$PR_URL"
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}

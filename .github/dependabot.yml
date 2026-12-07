@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "daily"
+  - package-ecosystem: "npm"
+    # Use the shared pnpm workspace for docs, plugin, and server.
+    directory: "/"
+    schedule:
+      interval: "daily"
