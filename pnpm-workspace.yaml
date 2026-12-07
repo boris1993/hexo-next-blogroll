@@ -4,6 +4,7 @@ packages:
   - packages/server/vercel
   - docs
 allowBuilds:
+  '@parcel/watcher': true
   esbuild: true
   hexo-util: true
   sharp: true
