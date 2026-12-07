@@ -48,8 +48,8 @@ export async function readJson(request) {
 
 export function errorResponse(error) {
   if (!(error instanceof HttpError)) error = new HttpError(500, 'INTERNAL_ERROR', 'Internal server error.');
-  const { status, code, message, field } = error;
-  return Response.json({ error: { code, message, field } }, { status });
+  const { status, code, message, field, line } = error;
+  return Response.json({ error: { code, message, field, line } }, { status });
 }
 
 export function databaseUnavailableResponse(request) {
