@@ -1,5 +1,5 @@
 {
-  "name": "@boris1993/hexo-next-blogroll-generator-root",
+  "name": "root",
   "private": true,
   "type": "module",
   "workspaces": [
