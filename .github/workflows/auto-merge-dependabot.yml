@@ -86,15 +86,26 @@ jobs:
   dependabot:
     name: Enable Dependabot auto-merge
     runs-on: ubuntu-latest
-    needs: validate
+    needs: [scope, validate]
     permissions:
-      actions: write
       contents: write
       pull-requests: write
+    env:
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
     steps:
-      - name: Enable squash auto-merge
+      - name: Enable squash auto-merge for workflow updates
+        if: contains(fromJSON(needs.scope.outputs.components), 'workflows')
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Set DEPENDABOT_AUTO_MERGE_TOKEN in the repository Dependabot secrets.'
+            exit 1
+          fi
+          gh pr merge --auto --squash --match-head-commit "$PR_HEAD_SHA" "$PR_URL"
+        env:
+          GH_TOKEN: ${{ secrets.DEPENDABOT_AUTO_MERGE_TOKEN }}
+      - name: Enable squash auto-merge for package updates
+        if: ${{ !contains(fromJSON(needs.scope.outputs.components), 'workflows') }}
         run: gh pr merge --auto --squash --match-head-commit "$PR_HEAD_SHA" "$PR_URL"
         env:
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ github.token }}
