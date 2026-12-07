@@ -17,7 +17,7 @@
     "@noble/hashes": "2.4.0",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.0.0",
-    "@vercel/functions": "3.11.3",
+    "@vercel/functions": "3.12.1",
     "drizzle-orm": "0.45.4",
     "i18next": "27.2.10",
     "mysql2": "^3.26.1",
