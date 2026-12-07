@@ -11,7 +11,7 @@ export default defineUserConfig({
   public: fileURLToPath(new URL('./static/', import.meta.url)),
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }]],
   locales: {
-    '/': {
+    '/zh/': {
       lang: 'zh-CN',
       title: 'Hexo NexT 友情链接',
       description: '让访客提交友情链接，在后台审核，并在下次构建博客时发布。',

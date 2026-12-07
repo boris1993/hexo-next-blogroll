@@ -9,10 +9,18 @@ export default hopeTheme({
   docsBranch: 'master',
   plugins: {
     catalog: false,
-    redirect: false,
+    redirect: {
+      autoLocale: true,
+      defaultLocale: '/zh/',
+      switchLocale: false,
+      localeConfig: {
+        '/zh/': ['zh', 'zh-CN', 'zh-Hans', 'zh-Hans-CN', 'zh-SG', 'zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO'],
+        '/en/': ['en', 'en-US', 'en-GB', 'en-AU', 'en-CA', 'en-IE', 'en-IN', 'en-NZ', 'en-SG', 'en-ZA'],
+      },
+    },
   },
   locales: {
-    '/': {
+    '/zh/': {
       navbar: zhNavbar,
       sidebar: zhSidebar,
       navbarLocales: {
