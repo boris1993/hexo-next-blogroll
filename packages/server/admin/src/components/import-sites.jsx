@@ -2,22 +2,21 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Message, Modal } from 'rsuite';
+import { Button, Input, Message, Modal } from 'rsuite';
 import { request } from '../api/client.js';
-import { Field, onForm, Submit } from './forms.jsx';
+import { onForm, Submit } from './forms.jsx';
 
 export function ImportSites({ onClose, onImport }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  async function importLinks({ source, blogUrl }) {
+  async function importLinks({ source }) {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const url = blogUrl.trim();
-      const response = await request('/api/admin/v1/sites/import', 'POST', { source, ...(url && { blogUrl: url }) });
+      const response = await request('/api/admin/v1/sites/import', 'POST', { source });
       onImport(response);
     } catch (error) {
       setError(error);
@@ -29,15 +28,12 @@ export function ImportSites({ onClose, onImport }) {
   const errorKey = error?.code === 'INVALID_IMPORT_ROW' && Number.isInteger(error.line)
     ? 'invalidImportLine' : error?.code;
   return <Modal open size="sm" backdrop="static" aria-labelledby="link-import-title"
-    aria-describedby="link-import-summary" onClose={busy ? undefined : onClose}>
+    onClose={busy ? undefined : onClose}>
     <Modal.Header closeButton={false}><Modal.Title id="link-import-title">{t('importLinks')}</Modal.Title></Modal.Header>
     <form id="link-import-form" method="post" onSubmit={onForm(importLinks)} aria-busy={busy}>
       <Modal.Body>
-        <p className="intro" id="link-import-summary">{t('importSummary')}</p>
-        <Field id="link-import-source" name="source" as="textarea" rows={9} label={t('importSource')}
-          hint={t('importSourceHint')} spellCheck={false} disabled={busy} />
-        <Field id="link-import-url" name="blogUrl" label={t('importBlogUrl')} hint={t('importBlogUrlHint')}
-          inputMode="url" autoComplete="off" spellCheck={false} required={false} disabled={busy} />
+        <Input id="link-import-source" name="source" as="textarea" rows={9} aria-label={t('importSource')}
+          placeholder={'{% linkgrid %}\n...\n{% endlinkgrid %}'} spellCheck={false} disabled={busy} required />
         {error && <Message type="error" role="alert" my={12}>
           {t([errorKey || 'requestError', 'requestError'], { line: error.line })}
         </Message>}

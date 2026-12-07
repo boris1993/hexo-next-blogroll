@@ -9,9 +9,10 @@ export function trimmedNonEmpty(column) {
   return sql`char_length(${name}) > 0 AND char_length(${name}) = char_length(trim(${name}))`;
 }
 
-export function singleLine(column, newline) {
+export function singleLine(column, newline, { allowEmpty = false } = {}) {
   const name = columnName(column);
-  return sql`${trimmedNonEmpty(column)}
+  const trimmed = allowEmpty ? sql`char_length(${name}) = char_length(trim(${name}))` : trimmedNonEmpty(column);
+  return sql`${trimmed}
     AND position(${newline(10)} IN ${name}) = 0 AND position(${newline(13)} IN ${name}) = 0
     AND position(${newline(0x2028)} IN ${name}) = 0 AND position(${newline(0x2029)} IN ${name}) = 0`;
 }

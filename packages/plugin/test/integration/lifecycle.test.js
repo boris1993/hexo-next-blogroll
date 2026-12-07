@@ -660,7 +660,7 @@ test('requires a build secret only when the configured page generates links', as
 test('escapes generated text and skips invalid records before NexT renders it', async t => {
   const name = '% <script>alert(1)</script> {% invalid_tag %} $$ $&';
   t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => [
-    {...createLink('Invalid Blog'), siteUrl: 'http://insecure.example/'},
+    {...createLink('Invalid Blog'), siteUrl: 'javascript:alert(1)'},
     createLink(name),
   ]);
   const {hexo} = await createSite(t, enabledConfig);
@@ -674,7 +674,36 @@ test('escapes generated text and skips invalid records before NexT renders it', 
   t.after(() => dom.window.close());
   assert.equal(dom.window.document.querySelector('script'), null);
   assert.equal(warnings.mock.callCount(), 1);
-  assert.match(warnings.mock.calls[0].arguments[0], /only accepts HTTPS URL/);
+  assert.match(warnings.mock.calls[0].arguments[0], /only accepts HTTP and HTTPS URLs or relative references/);
+});
+
+test('renders imported URLs and applies the active NexT defaults for blank fields', async t => {
+  const links = [
+    {
+      siteName: 'Imported relative links',
+      siteUrl: '../博客',
+      siteDescription: '',
+      faviconUrl: '../icons/图标.png',
+    },
+    {
+      siteName: 'Imported HTTP link',
+      siteUrl: 'http://EXAMPLE.com:80',
+      siteDescription: '',
+      faviconUrl: '',
+    },
+  ];
+  t.mock.method(LinkSource.prototype, 'getBlogrollLinks', async () => links);
+  const sourceMarkdown = parameterMarkdown(parameterGrid('lg', ' /img/custom.gif', [generationMarker]));
+  const {hexo, sourceFile} = await createSite(t, enabledConfig, sourceMarkdown);
+
+  await hexo.load();
+
+  const page = hexo.model('Page').findOne({source: 'friends/index.md'});
+  assert.deepEqual(renderedRecords(t, page.content), [[
+    {...links[0], siteDescription: links[0].siteUrl},
+    {...links[1], siteDescription: links[1].siteUrl, faviconUrl: '/img/custom.gif'},
+  ]]);
+  assert.equal(await fs.readFile(sourceFile, 'utf8'), sourceMarkdown);
 });
 
 test('renders multiple generated entries from CRLF Markdown without changing the file', async t => {

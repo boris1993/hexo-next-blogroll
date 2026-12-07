@@ -275,14 +275,14 @@ test('removes the marker when the data source returns no links', async t => {
 
 test('logs and skips invalid records while keeping valid generated entries', async t => {
   const {render, warn} = setup(t, async () => [
-    createLink({siteUrl: 'http://insecure.example/'}),
+    createLink({siteUrl: 'javascript:alert(1)'}),
     createLink(),
   ]);
   const data = {source: 'friends/index.md', content: marker};
   await render(data);
   assert.equal(data.content, generatedItem);
   assert.equal(warn.mock.callCount(), 1);
-  assert.match(warn.mock.calls[0].arguments[0], /only accepts HTTPS URL/);
+  assert.match(warn.mock.calls[0].arguments[0], /only accepts HTTP and HTTPS URLs or relative references/);
 });
 
 test('propagates fetch failures without changing source content', async t => {

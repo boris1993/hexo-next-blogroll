@@ -30,14 +30,14 @@ D1 represents generated IDs as SQLite `INTEGER PRIMARY KEY AUTOINCREMENT`, text 
 | Column             | Type                       | Constraints and meaning                                                                           |
 |--------------------|----------------------------|---------------------------------------------------------------------------------------------------|
 | `id`               | Generated ID               | Primary key. Public list order is ascending `id`.                                                 |
-| `site_name`        | Text, up to 20 code points | Trimmed, nonempty, single line. API `siteName`.                                                   |
-| `site_description` | Text, up to 20 code points | Same rules as the name. API `siteDescription`.                                                    |
-| `site_url`         | URL, up to 2048 bytes      | Canonical HTTPS `href`. Identity is the entire case-sensitive UTF-8 byte sequence. API `siteUrl`. |
-| `favicon_url`      | URL, up to 2048 bytes      | Canonical HTTPS `href`, case-sensitive. Multiple sites may share it. API `faviconUrl`.            |
+| `site_name`        | Text                       | Trimmed, nonempty, single line. API `siteName`.                                                   |
+| `site_description` | Text                       | Trimmed, single line, may be empty. API `siteDescription`.                                                    |
+| `site_url`         | URL, up to 2048 bytes      | Identity is the entire case-sensitive UTF-8 byte sequence. API `siteUrl`. |
+| `favicon_url`      | URL, up to 2048 bytes      | Case-sensitive and may be empty. Multiple sites may share it. API `faviconUrl`.            |
 | `is_approved`      | Boolean                    | Default `false`. Preserved through delete and restore.                                            |
 | `deleted_at`       | UTC instant, nullable      | Default `NULL`. Set once on transition to trash.                                                  |
 
-Store the full WHATWG `url.href` for both `site_url` and `favicon_url`.
+Public submissions store the full WHATWG `url.href` for both URL fields and cap names and descriptions at 20 code points. Admin imports keep the source addresses and optional fields.
 Measure each serialized URL in UTF-8 bytes before HTML escaping.
 The limit is 2048 bytes per URL, inclusive.
 If either value exceeds the limit, reject the submission with `400 INVALID_FIELD` for the corresponding API field.

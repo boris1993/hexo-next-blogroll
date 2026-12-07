@@ -183,5 +183,5 @@ The integrated suite reached 95.96% branch coverage. A repeat exposed an intermi
 
 ## Follow-up: Import NexT link grids
 
-- [x] Import both NexT link-grid tags using the theme handler and validate all links before saving them as approved.
+- [x] Import both NexT link-grid tags using NexT’s row format and save the original addresses and optional fields as approved links.
 - [x] Add the localized import dialog and verify atomic imports, duplicate rejection and cache refresh on MySQL, PostgreSQL and local Wrangler D1.

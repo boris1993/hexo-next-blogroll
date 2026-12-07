@@ -77,7 +77,6 @@ test('Worker with local D1 waits for migration, serves portal assets, imports li
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const imported = await post('/api/admin/v1/sites/import', {
     source: '{% lg "/avatar.png" "::" "#" %}\n# note\nBlog :: https://example.test/Path :: About\n{% endlg %}',
-    blogUrl: 'https://blog.test/',
   }, { cookie });
   assert.equal(imported.status, 201, await imported.clone().text());
   assert.deepEqual(await imported.json(), { changedCount: 1, approvedListChanged: true });

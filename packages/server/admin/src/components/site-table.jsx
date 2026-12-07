@@ -9,6 +9,12 @@ export function eligible(site, operation) {
   return operation === 'delete' || (operation === 'approve' && !site.isApproved);
 }
 
+function webUrl(value) {
+  if (!/^https?:\/\//i.test(value)) return false;
+  const url = URL.parse(value);
+  return !!url?.hostname && !url.username && !url.password;
+}
+
 export function SiteTable({ items, trashed, operations, busy, selected, setSelected, onAction }) {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage;
@@ -28,8 +34,11 @@ export function SiteTable({ items, trashed, operations, busy, selected, setSelec
         <VisuallyHidden>{t('selectSite', { name: site.siteName })}</VisuallyHidden>
       </Checkbox></td>
       <td><strong>{site.siteName}</strong><div>{site.siteDescription}</div>
-        <HStack wrap><a href={site.siteUrl} target="_blank" rel="noreferrer">{site.siteUrl}</a>
-          <a href={site.faviconUrl} target="_blank" rel="noreferrer">{t('favicon')}</a></HStack></td>
+        <HStack wrap>
+          {webUrl(site.siteUrl) ? <a href={site.siteUrl} target="_blank" rel="noreferrer">{site.siteUrl}</a> : <span>{site.siteUrl}</span>}
+          {webUrl(site.faviconUrl) ? <a href={site.faviconUrl} target="_blank" rel="noreferrer">{t('favicon')}</a>
+            : site.faviconUrl && <span>{site.faviconUrl}</span>}
+        </HStack></td>
       <td><Tag>{site.isApproved ? t('approved') : t('pending')}</Tag></td>
       {trashed && <td><time dateTime={site.deletedAt}>{new Date(site.deletedAt).toLocaleString(language)}</time></td>}
       <td><HStack wrap>{operations.map(op => <Button key={op} id={op + '-site-' + site.id}

@@ -1,6 +1,6 @@
 'use strict';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, HStack, Nav } from 'rsuite';
 import { useTranslation } from 'react-i18next';
 import { DeploymentToast } from '../deployment-toast.jsx';
@@ -17,6 +17,12 @@ export function AdminPanel({ settingsPage, headerProps }) {
   const { t } = useTranslation();
   const deployment = useDeployment();
   const logout = useAction();
+  const [importing, setImporting] = useState(false);
+  const [moderating, setModerating] = useState(false);
+
+  useEffect(() => {
+    if (settingsPage) setImporting(false);
+  }, [settingsPage]);
 
   function navigate(event) {
     if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -46,14 +52,20 @@ export function AdminPanel({ settingsPage, headerProps }) {
               aria-current={currentPage === href ? 'page' : undefined} aria-selected={undefined}>{t(label)}</Nav.Item>
           ))}
         </Nav>
-        <Button id="deploy-now" ml="auto" disabled={!deployment.available || deployment.busy}
-          onClick={() => deployment.deploy()}>{t('deployNow')}</Button>
+        <HStack ml="auto">
+          {!settingsPage && <Button id="open-link-import" appearance="primary" disabled={moderating} onClick={() => setImporting(true)}>
+            {t('importLinks')}
+          </Button>}
+          <Button id="deploy-now" disabled={!deployment.available || deployment.busy}
+            onClick={() => deployment.deploy()}>{t('deployNow')}</Button>
+        </HStack>
       </HStack>
       <Feedback message={logout.message} />
     </div>
     {settingsPage ? <>
       <Settings><WebhookSettings deployment={deployment} /></Settings>
       <div className="toast-stack" id="settings-toasts">{deploymentToast}</div>
-    </> : <Sites onPublishedChange={deployment.offer}>{deploymentToast}</Sites>}
+    </> : <Sites busy={moderating} setBusy={setModerating} importing={importing} onCloseImport={() => setImporting(false)}
+      onPublishedChange={deployment.offer}>{deploymentToast}</Sites>}
   </>;
 }

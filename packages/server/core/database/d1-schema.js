@@ -19,7 +19,7 @@ const byteLength = (column, size) =>
   sql`typeof(${column}) = 'blob' AND length(${column}) = ${sql.raw(String(size))}`;
 
 function siteText(column) {
-  return sql`length(${column}) BETWEEN 1 AND 20 AND ${column} = trim(${column})
+  return sql`${column} = trim(${column})
     AND instr(${column}, char(0)) = 0 AND instr(${column}, char(10)) = 0 AND instr(${column}, char(13)) = 0
     AND instr(${column}, char(8232)) = 0 AND instr(${column}, char(8233)) = 0`;
 }
@@ -33,7 +33,7 @@ export const sites = sqliteTable('sites', {
   isApproved: boolean('is_approved').notNull().default(false),
   deletedAt: instant('deleted_at'),
 }, t => [
-  check('sites_site_name_check', siteText(t.siteName)),
+  check('sites_site_name_check', sql`length(${t.siteName}) > 0 AND ${siteText(t.siteName)}`),
   check('sites_site_description_check', siteText(t.siteDescription)),
   check('sites_site_url_check', sql`length(CAST(site_url AS BLOB)) <= 2048`),
   check('sites_favicon_url_check', sql`length(CAST(favicon_url AS BLOB)) <= 2048`),

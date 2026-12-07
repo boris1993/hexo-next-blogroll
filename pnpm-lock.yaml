@@ -234,9 +234,6 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(mysql2@3.24.6(@types/node@26.6.10))(pg@8.23.1)
-      hexo-theme-next:
-        specifier: 8.29.1
-        version: 8.29.1
       i18next:
         specifier: 27.2.10
         version: 27.2.10
@@ -249,9 +246,6 @@ importers:
       otpauth:
         specifier: ^9.4.0
         version: 9.6.0
-      parse5:
-        specifier: 8.1.1
-        version: 8.1.1
       pg:
         specifier: ^8.16.0
         version: 8.23.1

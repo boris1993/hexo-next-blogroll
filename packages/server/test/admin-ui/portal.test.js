@@ -812,9 +812,8 @@ function mockModeration(t, handle) {
   });
 }
 
-test('the import dialog preserves both fields on errors and describes the failing line in each language', async t => {
-  const entry = '{% lg %}\nSite | https://example.test | Notes | /favicon.ico\n{% endlg %}';
-  const values = { source: entry, blogUrl: ' https://blog.example/ ' };
+test('the import dialog preserves the source on errors and describes the failing line in each language', async t => {
+  const source = '{% lg %}\nSite | https://example.test | Notes | /favicon.ico\n{% endlg %}';
   const validation = { code: 'INVALID_IMPORT_ROW', line: 2 };
   mockModeration(t, path => path === siteImport ? [400, { error: validation }] : [200, { items: [], total: 0 }]);
   await open('/admin');
@@ -826,16 +825,19 @@ test('the import dialog preserves both fields on errors and describes the failin
     const form = select('#link-import-form');
     const translation = messages(language);
     assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, translation.importLinks);
-    assert.equal(document.getElementById(dialog.getAttribute('aria-describedby')).textContent, translation.importSummary);
+    assert.equal(select('#open-link-import').nextElementSibling, select('#deploy-now'));
+    assert.equal(dialog.querySelector('#link-import-summary'), null);
+    assert.equal(dialog.querySelector('#link-import-source-hint'), null);
     assert.equal(form.elements.source.tagName, 'TEXTAREA');
     assert.equal(form.elements.source.required, true);
-    assert.equal(form.elements.blogUrl.required, false);
-    assert.equal(select('label[for=link-import-source]').textContent, translation.importSource);
-    await submit('#link-import-form', values);
-    assert.deepEqual(calls.at(-1), { path: siteImport, method: 'POST', body: { source: entry, blogUrl: 'https://blog.example/' } });
+    assert.equal(form.elements.blogUrl, undefined);
+    assert.equal(select('label[for=link-import-source]'), null);
+    assert.equal(form.elements.source.getAttribute('aria-label'), translation.importSource);
+    assert.equal(form.elements.source.placeholder, '{% linkgrid %}\n...\n{% endlinkgrid %}');
+    await submit('#link-import-form', { source });
+    assert.deepEqual(calls.at(-1), { path: siteImport, method: 'POST', body: { source } });
     assert.equal(dialog.querySelector('[role=alert]').textContent, translation.invalidImportLine.replace('{{line}}', '2'));
-    assert.equal(form.elements.source.value, values.source);
-    assert.equal(form.elements.blogUrl.value, values.blogUrl);
+    assert.equal(form.elements.source.value, source);
     assert.equal(form.querySelector('[type=submit]').disabled, false);
     await click('#link-import-form button:not([type=submit])');
     assert.equal(select('[role=dialog]'), null);

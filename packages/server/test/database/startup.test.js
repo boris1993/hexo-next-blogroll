@@ -35,7 +35,7 @@ for (const type of ['MYSQL', 'PG']) {
         assert.equal(response.status, 404);
         assert.equal((await response.json()).error.code, 'NOT_FOUND');
         history = await migrationHistory(db);
-        assert.equal(history.length, 1);
+        assert.equal(history.length, 2);
         assert.match(history[0].hash, /^[a-f0-9]{64}$/);
 
         const save = (site, favicon = site) => db.query(
@@ -101,7 +101,7 @@ test('concurrent MySQL migrations leave pooled connections available for DDL', {
   try {
     // Eight cold starts share a pool of five connections.
     await Promise.all(Array.from({ length: 8 }, () => migrate(db)));
-    assert.equal((await migrationHistory(db)).length, 1);
+    assert.equal((await migrationHistory(db)).length, 2);
   } finally {
     await db.close();
   }
@@ -149,7 +149,7 @@ test('MySQL retries after interrupted DDL and leaves the ledger empty on schema 
     assert.deepEqual(await migrationHistory(db), []);
     await migrate(db);
     await assertDatabaseReady(db);
-    assert.equal((await migrationHistory(db)).length, 1);
+    assert.equal((await migrationHistory(db)).length, 2);
     assert.ok(!(await listTables(db)).some(table => table.name.startsWith('blogroll_drizzle_verify_')));
   } finally {
     await db.close();

@@ -7,7 +7,7 @@ import { moderate, request } from '../api/client.js';
 import { ImportSites } from '../components/import-sites.jsx';
 import { eligible, SiteTable } from '../components/site-table.jsx';
 
-export function Sites({ onPublishedChange, children }) {
+export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChange, children }) {
   const { t } = useTranslation();
   const [filters, setFilters] = useState({ status: 'all', q: '', page: 1, limit: 10 });
   const [searchPending, setSearchPending] = useState(false);
@@ -16,8 +16,6 @@ export function Sites({ onPublishedChange, children }) {
   const [result, setResult] = useState(null);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState(null);
   const { status, q, page, limit } = filters;
   const trashed = status === 'deleted';
@@ -82,7 +80,7 @@ export function Sites({ onPublishedChange, children }) {
   }
 
   function imported(response) {
-    setImporting(false);
+    onCloseImport();
     setSearchPending(false);
     setComposing(false);
     complete('importResult', response, { status: 'approved', q: '', page: 1 });
@@ -116,9 +114,6 @@ export function Sites({ onPublishedChange, children }) {
           searchable={false} cleanable={false} responsive={false}
           data={['all', 'pending', 'approved', 'deleted'].map(key => ({ value: key, label: t(key) }))}
           onChange={status => filter({ status })} />
-        <Button id="open-link-import" appearance="primary" disabled={busy} onClick={() => setImporting(true)}>
-          {t('importLinks')}
-        </Button>
       </HStack>
       {failed ? <div id="sites-error" role="alert"><p>{t('listFailed')}</p>
         <Button onClick={() => reload()}>{t('retry')}</Button></div>
@@ -146,7 +141,7 @@ export function Sites({ onPublishedChange, children }) {
         </>}
     </Panel>
   </main>
-    {importing && <ImportSites onClose={() => setImporting(false)} onImport={imported} />}
+    {importing && <ImportSites onClose={onCloseImport} onImport={imported} />}
     <div className="toast-stack">
       {notice && <Notification id="moderation-result" type={notice.error ? 'error' : 'success'}
         role={notice.error ? 'alert' : 'status'}>

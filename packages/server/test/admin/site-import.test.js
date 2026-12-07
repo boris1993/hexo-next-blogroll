@@ -9,7 +9,7 @@ import { freshD1 } from '../../test-support/d1.js';
 
 const grid = paths => ({
   source: ['{% linkgrid %}', ...paths.map(path =>
-    `Site | https://EXAMPLE.org/${path} | Description | https://example.org/favicon`), '{% endlinkgrid %}'].join('\n'),
+    `Site | https://example.org/${path} | Description | https://example.org/favicon`), '{% endlinkgrid %}'].join('\n'),
 });
 
 async function verifyImport(database, clients) {
@@ -68,6 +68,23 @@ async function verifyImport(database, clients) {
   assert.deepEqual(outcomes.map(result => result.status).sort(), [201, 409]);
   for (const client of clients) assert.deepEqual(await published(client), [...paths, 'case0']);
   assert.equal(await revision(), 2);
+
+  const siteName = 'An existing blog with a name longer than twenty characters';
+  const siteDescription = 'An existing description that exceeds the public form limit';
+  const literal = await send(owner, endpoint, {
+    source: [
+      '{% lg %}',
+      `${siteName} | http://EXAMPLE.org/Raw | ${siteDescription} | ./favicon.ico`,
+      'No optional fields | https://example.org/blank',
+      '{% endlg %}',
+    ].join('\n'),
+  }, { cookie });
+  assert.equal(literal.status, 201, await literal.clone().text());
+  const res = await send(clients[1], '/api/v1/sites', undefined, { authorization: 'Bearer ' + secret });
+  assert.deepEqual((await res.json()).slice(-2), [
+    { siteName, siteDescription, siteUrl: 'http://EXAMPLE.org/Raw', faviconUrl: './favicon.ico' },
+    { siteName: 'No optional fields', siteDescription: '', siteUrl: 'https://example.org/blank', faviconUrl: '' },
+  ]);
 }
 
 for (const type of ['MYSQL', 'PG']) {

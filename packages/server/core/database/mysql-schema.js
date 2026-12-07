@@ -2,7 +2,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
-  bigint, boolean, check, customType, datetime, index, int, json, mysqlTable, smallint, text, varchar,
+  bigint, boolean, check, customType, datetime, index, int, json, mysqlTable, smallint, text,
 } from 'drizzle-orm/mysql-core';
 import { byteLength, flowBinding, flowPayload, singleLine, trimmedNonEmpty } from './schema-checks.js';
 
@@ -26,15 +26,15 @@ const booleanCheck = (table, column) => check(
 
 export const sites = mysqlTable('sites', {
   id: int('id').autoincrement().primaryKey(),
-  siteName: varchar('site_name', { length: 20 }).notNull(),
-  siteDescription: varchar('site_description', { length: 20 }).notNull(),
+  siteName: mediumtext('site_name').notNull(),
+  siteDescription: mediumtext('site_description').notNull(),
   siteUrl: url('site_url').unique('sites_site_url_key'),
   faviconUrl: url('favicon_url'),
   isApproved: boolean('is_approved').notNull().default(false),
   deletedAt: instant('deleted_at'),
 }, t => [
   check('sites_site_name_check', singleLine(t.siteName, newline)),
-  check('sites_site_description_check', singleLine(t.siteDescription, newline)),
+  check('sites_site_description_check', singleLine(t.siteDescription, newline, { allowEmpty: true })),
   booleanCheck('sites', t.isApproved),
   index('sites_status_idx').on(t.deletedAt, t.isApproved, t.id),
 ]);

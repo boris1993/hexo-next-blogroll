@@ -2,7 +2,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
-  bigint, boolean, check, customType, index, integer, jsonb, pgTable, smallint, text, timestamp, varchar,
+  bigint, boolean, check, customType, index, integer, jsonb, pgTable, smallint, text, timestamp,
 } from 'drizzle-orm/pg-core';
 import { byteLength, flowBinding, flowPayload, singleLine, trimmedNonEmpty } from './schema-checks.js';
 
@@ -16,15 +16,15 @@ const newline = code => sql`chr(${sql.raw(String(code))})`;
 
 export const sites = pgTable('sites', {
   id: identity(),
-  siteName: varchar('site_name', { length: 20 }).notNull(),
-  siteDescription: varchar('site_description', { length: 20 }).notNull(),
+  siteName: text('site_name').notNull(),
+  siteDescription: text('site_description').notNull(),
   siteUrl: exactText('site_url').notNull().unique('sites_site_url_key'),
   faviconUrl: exactText('favicon_url').notNull(),
   isApproved: boolean('is_approved').notNull().default(false),
   deletedAt: instant('deleted_at'),
 }, t => [
   check('sites_site_name_check', singleLine(t.siteName, newline)),
-  check('sites_site_description_check', singleLine(t.siteDescription, newline)),
+  check('sites_site_description_check', singleLine(t.siteDescription, newline, { allowEmpty: true })),
   check('sites_site_url_check', sql`octet_length(site_url) <= 2048`),
   check('sites_favicon_url_check', sql`octet_length(favicon_url) <= 2048`),
   index('sites_status_idx').on(t.deletedAt, t.isApproved, t.id),
