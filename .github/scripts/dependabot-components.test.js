@@ -76,7 +76,17 @@ test('a shared tarball change selects docs and the server wrapper that consume i
   }), ['docs', 'server']);
 });
 
-test('workflow and shared workspace changes stay out of component auto-merge', t => {
-  assert.deepEqual(detect(t, { file: '.github/workflows/deploy-docs.yml' }), []);
+test('a deployment workflow update selects workflow linting', t => {
+  assert.deepEqual(detect(t, { file: '.github/workflows/deploy-docs.yml' }), ['workflows']);
+});
+
+test('a workflow update and a plugin dependency update select both checks', t => {
+  assert.deepEqual(detect(t, {
+    file: '.github/workflows/deploy-docs.yaml',
+    editLock: lock => { lock.packages['hexo@1.0.0'].resolution = { integrity: 'changed' }; },
+  }), ['plugin', 'workflows']);
+});
+
+test('shared workspace changes stay out of component auto-merge', t => {
   assert.deepEqual(detect(t, { editLock: lock => { lock.settings = { autoInstallPeers: false }; } }), []);
 });

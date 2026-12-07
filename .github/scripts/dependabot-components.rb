@@ -78,7 +78,10 @@ end
 base, head = ARGV
 begin
   components = git('diff', '--name-only', '--no-renames', '-z', base, head).split("\0").flat_map do |path|
-    if path == 'pnpm-lock.yaml'
+    case path
+    when %r{\A\.github/workflows/[^/]+\.ya?ml\z}
+      'workflows'
+    when 'pnpm-lock.yaml'
       changed_lockfile_components(base, head)
     else
       component_for(path) || raise("Change outside the component directories: #{path}")
