@@ -6,6 +6,7 @@ import { noContent, HttpError, readJson, invalidField } from '../http.js';
 import { adminUnit, guard, locked, withAction, write } from './unit-of-work.js';
 import { webhookSettings, deploymentTargets, dispatch } from './webhooks.js';
 import { listSites, moderationTargets, moderateSites } from './moderation.js';
+import { importSites, mapImportError } from './site-import.js';
 import { accountSettings, passwordLogin } from './account.js';
 import { authenticatePasskey, passkeyOptions, passkeySettings } from './passkeys.js';
 import { totpSettings } from './totp.js';
@@ -96,6 +97,7 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
         inputError = error;
       }
     }
+    const isImport = protectedApi && method === 'POST' && endpoint === '/sites/import';
     const result = await adminUnit(database, async tx => {
       const { orm, schema: { admins, adminSessions, settings } } = tx;
       // Registration and authenticated writes take installation and account locks in the same order.
@@ -155,6 +157,10 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
           if (endpoint === '/webhooks' || endpoint.startsWith('/webhooks/')) {
             return await webhookSettings(action, method, endpoint, body);
           }
+          if (isImport) {
+            const outcome = await importSites(action, body);
+            return { publishedChanged: true, response: Response.json(outcome, { status: 201 }) };
+          }
           if (method === 'GET' && endpoint === '/sites') return await listSites(action);
           if (endpoint === '/site' || endpoint.startsWith('/site/')) {
             const outcome = await moderateSites(action, moderationTargets(method, endpoint, request, body));
@@ -167,9 +173,13 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
           throw notFound();
         });
       } catch (error) {
+        if (isImport) error = mapImportError(error);
         if (!(error instanceof HttpError)) throw error;
         return error;
       }
+    }).catch(error => {
+      // D1 executes the inserts only when the complete unit of work commits.
+      throw isImport && database.dialect === 'd1' ? mapImportError(error) : error;
     });
     if (result instanceof HttpError) throw result;
     if (result.publishedChanged) invalidateSites();

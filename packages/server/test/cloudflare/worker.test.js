@@ -44,7 +44,7 @@ async function startWorker(t, state) {
 
 const skip = !process.env.TEST_WRANGLER && 'set TEST_WRANGLER and build the admin UI';
 
-test('Worker with local D1 waits for migration, serves portal assets and runs scheduled cleanup', { skip }, async t => {
+test('Worker with local D1 waits for migration, serves portal assets, imports links and runs scheduled cleanup', { skip }, async t => {
   const { state, migrate } = await freshD1(t, { migrated: false, proxy: false });
   const base = await startWorker(t, state);
   const request = (path, options) => fetch(base + path, options);
@@ -67,13 +67,20 @@ test('Worker with local D1 waits for migration, serves portal assets and runs sc
   assert.equal((await request('/index.html')).status, 404);
 
   const credentials = { username: 'Owner', password: 'Worker password' };
-  const post = (path, body) => request(path, {
-    method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  const post = (path, body, headers = {}) => request(path, {
+    method: 'POST', headers: { origin: base, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
   });
   const registration = await post('/api/v1/register', credentials);
   assert.equal(registration.status, 201, await registration.text());
   const login = await post('/api/v1/login', { method: 'password', ...credentials });
   assert.equal(login.status, 200, await login.text());
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const imported = await post('/api/admin/v1/sites/import', {
+    source: '{% lg "/avatar.png" "::" "#" %}\n# note\nBlog :: https://example.test/Path :: About\n{% endlg %}',
+    blogUrl: 'https://blog.test/',
+  }, { cookie });
+  assert.equal(imported.status, 201, await imported.clone().text());
+  assert.deepEqual(await imported.json(), { changedCount: 1, approvedListChanged: true });
   const cleanup = await request('/__scheduled?cron=0+*+*+*+*');
   assert.equal(cleanup.status, 200, await cleanup.text());
 });

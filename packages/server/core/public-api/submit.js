@@ -1,6 +1,7 @@
 'use strict';
 
 import { HttpError, invalidField, readJson } from '../http.js';
+import { normalizeSiteField } from '../site-fields.js';
 
 const siteFields = ['siteName', 'siteDescription', 'siteUrl', 'faviconUrl'];
 const unavailable = () => new HttpError(503, 'TURNSTILE_UNAVAILABLE', 'Verification is temporarily unavailable.');
@@ -8,29 +9,12 @@ const invalidToken = () => new HttpError(400, 'INVALID_TURNSTILE', 'Please compl
 
 function normalize(body) {
   const fields = {};
-  for (const field of [...siteFields, 'turnstileToken']) {
-    const raw = body?.[field];
-    if (typeof raw !== 'string' || !raw.trim()) throw invalidField(field, 'This field is required.');
-    if (raw.includes('\0') || !raw.isWellFormed()) throw invalidField(field, 'Enter valid Unicode text.');
-    if (field === 'turnstileToken') {
-      if ([...raw].length > 2048) throw invalidField(field, 'The verification token is too long.');
-      fields[field] = raw;
-      continue;
-    }
-    if (/[\r\n\u2028\u2029]/u.test(raw)) throw invalidField(field, 'Use a single line.');
-    const value = raw.trim();
-    if (field === 'siteUrl' || field === 'faviconUrl') {
-      const url = URL.parse(value);
-      if (!/^https:\/\//i.test(value) || !url?.hostname || url.username || url.password) {
-        throw invalidField(field, 'Enter an HTTPS URL without credentials.');
-      }
-      if (Buffer.byteLength(url.href) > 2048) throw invalidField(field, 'The URL exceeds 2048 bytes.');
-      fields[field] = url.href;
-    } else {
-      if ([...value].length > 20) throw invalidField(field, 'Use at most 20 characters.');
-      fields[field] = value;
-    }
-  }
+  for (const field of siteFields) fields[field] = normalizeSiteField(field, body?.[field]);
+  const raw = body?.turnstileToken;
+  if (typeof raw !== 'string' || !raw.trim()) throw invalidField('turnstileToken', 'This field is required.');
+  if (raw.includes('\0') || !raw.isWellFormed()) throw invalidField('turnstileToken', 'Enter valid Unicode text.');
+  if ([...raw].length > 2048) throw invalidField('turnstileToken', 'The verification token is too long.');
+  fields.turnstileToken = raw;
   return fields;
 }
 
