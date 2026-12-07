@@ -4,10 +4,12 @@ import { defineUserConfig } from 'vuepress';
 
 import theme from './theme.js';
 
+const base = process.env.DOCS_BASE_PATH || '/';
+
 export default defineUserConfig({
-  base: '/',
+  base,
   public: fileURLToPath(new URL('./static/', import.meta.url)),
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }]],
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }]],
   locales: {
     '/': {
       lang: 'zh-CN',
