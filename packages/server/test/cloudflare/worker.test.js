@@ -62,8 +62,14 @@ test('Worker with local D1 waits for migration, serves portal assets, imports li
   assert.equal(first.status, 302, await first.text());
   assert.equal(first.headers.get('location'), '/admin/register');
   const page = await request('/admin/register');
-  const asset = (await page.text()).match(/src="(\/admin\/assets\/[^"]+\.js)"/)[1];
+  const html = await page.text();
+  const asset = html.match(/src="(\/admin\/assets\/[^"]+\.js)"/)[1];
   assert.equal((await request(asset)).status, 200);
+  const iconPath = html.match(/rel="icon" type="image\/svg\+xml" href="(\/admin\/assets\/[^"]+\.svg)"/)[1];
+  const icon = await request(iconPath);
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get('content-type'), /^image\/svg\+xml(?:;|$)/);
+  assert.match(await icon.text(), /<svg\b/);
   assert.equal((await request('/index.html')).status, 404);
 
   const credentials = { username: 'Owner', password: 'Worker password' };
