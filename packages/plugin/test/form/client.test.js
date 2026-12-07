@@ -248,8 +248,12 @@ test('submits the exact public JSON payload once and clears fields only after 20
     fetch: () => response.promise,
   });
   const siteName = '🌍'.repeat(20);
+  const siteDescription = '🌍'.repeat(100);
+  const faviconUrl = 'https://example.com/'.padEnd(2048, 'a');
   input('siteName').value = ` ${siteName} `;
+  input('siteDescription').value = ` ${siteDescription} `;
   input('siteUrl').value = 'HTTPS://EXAMPLE.COM/Blog';
+  input('faviconUrl').value = faviconUrl;
   submit();
   assert.equal(form.querySelector('button').disabled, true);
   assert.equal(input('siteUrl').value, 'HTTPS://EXAMPLE.COM/Blog');
@@ -262,9 +266,9 @@ test('submits the exact public JSON payload once and clears fields only after 20
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({
       siteName,
-      siteDescription: 'Description',
+      siteDescription,
       siteUrl: 'HTTPS://EXAMPLE.COM/Blog',
-      faviconUrl: 'https://example.com/icon.ico',
+      faviconUrl,
       turnstileToken: 'public-token',
     }),
     credentials: 'omit',
@@ -280,9 +284,14 @@ test('submits the exact public JSON payload once and clears fields only after 20
 for (const [label, lang, fetch, message] of [
   ['duplicate', 'zh-hant', () => Response.json({error: {code: 'SITE_URL_EXISTS'}}, {status: 409}), 'duplicate'],
   ['network failure', 'zh-hans', () => Promise.reject(new TypeError('Failed to fetch')), 'networkError'],
+  ['failed verification', 'zh-hans', () => Response.json({error: {code: 'INVALID_TURNSTILE'}}, {status: 400}), 'invalidTurnstile'],
   ['unavailable verification', 'en', () => Response.json({error: {code: 'TURNSTILE_UNAVAILABLE'}}, {status: 503}), 'turnstileUnavailable'],
+  ['throttling', 'en', () => Response.json({error: {code: 'RATE_LIMITED'}}, {status: 429}), 'rateLimited'],
   ['unexpected HTTP success', 'en', () => Response.json({}, {status: 200}), 'failed'],
   ['non-JSON error response', 'en', () => new Response('<html>unavailable</html>', {status: 502}), 'failed'],
+  ['unknown API code', 'zh-hans', () => Response.json({error: {code: 'INTERNAL_ERROR', message: 'private detail'}}, {status: 500}), 'failed'],
+  ['unknown field', 'zh-hant', () => Response.json({error: {code: 'REQUIRED', field: 'privateField', message: 'private detail'}}, {status: 400}), 'failed'],
+  ['missing length limit', 'en', () => Response.json({error: {code: 'TOO_LONG', field: 'siteName', message: 'private detail'}}, {status: 400}), 'failed'],
 ]) {
   test('keeps fields and resets Turnstile after ' + label, async t => {
     const {dom, form, input, submit, verify, settle, confirmResult} = createSubmission(t, {lang, fetch});
@@ -336,22 +345,70 @@ for (const [name, value, delimiter, comment] of [
   });
 }
 
-for (const [name, value, message] of [
-  ['siteName', '', 'invalidText'],
-  ['siteDescription', 'a'.repeat(21), 'invalidText'],
-  ['siteName', 'One\u2028Two', 'invalidText'],
-  ['siteUrl', 'http://example.com/', 'invalidUrl'],
-  ['siteUrl', 'https://[bad/', 'invalidUrl'],
-  ['faviconUrl', 'https://user:password@example.com/icon.ico', 'invalidUrl'],
-  ['faviconUrl', 'https://example.com/\u2029icon.ico', 'invalidUrl'],
+for (const [name, value, expected] of [
+  ['siteName', '', 'Site name is required.'],
+  ['siteName', '🌍'.repeat(21), 'Site name can be up to 20 characters long.'],
+  ['siteDescription', '🌍'.repeat(101), 'Site description can be up to 100 characters long.'],
+  ['siteName', 'One\u2028Two', 'Site name must fit on a single line.'],
+  ['siteDescription', '\uDFFF', 'Site description contains an invalid character. Remove it and try again.'],
+  ['siteUrl', 'http://example.com/', 'Site URL must be an HTTPS address without a username or password.'],
+  ['siteUrl', 'https://[bad/', 'Site URL must be an HTTPS address without a username or password.'],
+  ['faviconUrl', 'https://user:password@example.com/icon.ico', 'Favicon URL must be an HTTPS address without a username or password.'],
+  ['faviconUrl', 'https://example.com/\u2029icon.ico', 'Favicon URL must fit on a single line.'],
+  ['faviconUrl', 'https://example.com/' + '中'.repeat(226), 'Favicon URL is too long. Use an address of up to 2048 bytes.'],
 ]) {
-  test('blocks invalid ' + name + ' ' + JSON.stringify(value) + ' before sending', async t => {
+  test('blocks invalid ' + name + ' before sending (' + expected + ')', async t => {
     const {dom, input, submit, settle, confirmResult} = createSubmission(t);
     input(name).value = value;
     submit();
     await settle();
-    confirmResult(require('../../src/i18n/en.json').submission[message]);
+    confirmResult(expected);
     assert.equal(dom.window.fetch.mock.callCount(), 0);
+  });
+}
+
+for (const [lang, expected] of [
+  ['en', 'Site description can be up to 100 characters long.'],
+  ['zh-hans', '网站简介最多可输入 100 个字符。'],
+  ['zh-hant', '網站簡介最多可輸入 100 個字元。'],
+]) {
+  test('agrees on browser and API field errors in ' + lang, async t => {
+    const {dom, input, submit, verify, settle, confirmResult} = createSubmission(t, {
+      lang,
+      fetch: async () => Response.json({
+        error: {code: 'TOO_LONG', field: 'siteDescription', params: {max: 100}, message: 'private detail'},
+      }, {status: 400}),
+    });
+    input('siteDescription').value = '🌍'.repeat(101);
+    submit();
+    await settle();
+    confirmResult(expected);
+    assert.equal(dom.window.fetch.mock.callCount(), 0);
+
+    input('siteDescription').value = 'Description';
+    verify();
+    submit();
+    await settle();
+    confirmResult(expected);
+    assert.equal(dom.window.fetch.mock.callCount(), 1);
+    assert.equal(input('siteDescription').value, 'Description');
+  });
+}
+
+for (const [error, expected] of [
+  [{code: 'INVALID_TYPE', field: 'siteName'}, 'Site name must be text.'],
+  [{code: 'INVALID_FORMAT', field: 'siteName'}, 'Check the format of “Site name”.'],
+  [{code: 'TOO_SHORT', field: 'siteName', params: {min: 2}}, 'Site name must be at least 2 characters long.'],
+  [{code: 'OUT_OF_RANGE', field: 'siteName', params: {min: 1, max: 20}}, 'Site name must be between 1 and 20.'],
+  [{code: 'TOO_MANY_BYTES', field: 'siteUrl', params: {max: 2048}}, 'Site URL is too long. Use an address of up to 2048 bytes.'],
+]) {
+  test('shows localized API validation code ' + error.code, async t => {
+    const {submit, settle, confirmResult} = createSubmission(t, {
+      fetch: async () => Response.json({error}, {status: 400}),
+    });
+    submit();
+    await settle();
+    confirmResult(expected);
   });
 }
 

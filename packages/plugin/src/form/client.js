@@ -7,6 +7,8 @@ function initBlogrollClient(encodeAttribute, formatLinkgridRow) {
 
   const widgets = new Map();
   const LINE_BREAK = /[\r\n\u2028\u2029]/;
+  const INVALID_UNICODE = /[\u0000\uD800-\uDFFF]/u;
+  const MAX_URL_BYTES = 2048;
   let sdkLoadFailed = false;
   let sdkLoading = false;
 
@@ -25,21 +27,46 @@ function initBlogrollClient(encodeAttribute, formatLinkgridRow) {
     }
   }
 
+  function formatError(error, messages) {
+    const {code, field, params} = error ?? {};
+    if (typeof code !== 'string' || !Object.hasOwn(messages.errors, code)) return messages.failed;
+
+    const values = {
+      field: typeof field === 'string' && Object.hasOwn(messages.fields, field) ? messages.fields[field] : undefined,
+      min: Number.isSafeInteger(params?.min) && params.min >= 0 ? params.min : undefined,
+      max: Number.isSafeInteger(params?.max) && params.max >= 0 ? params.max : undefined,
+    };
+    let missingValue = false;
+    const message = messages.errors[code].replace(/\{(field|min|max)\}/g, (placeholder, key) => {
+      if (values[key] === undefined) missingValue = true;
+      return values[key] ?? placeholder;
+    });
+    return missingValue ? messages.failed : message;
+  }
+
   function validateFields(inputs, options, messages) {
     const {delimiter} = options;
     const normalized = {};
     for (const input of inputs) {
-      const raw = input.value;
+      const {name: field, value: raw} = input;
       const value = raw.trim();
       if (raw.includes(delimiter)) return messages.delimiter.replace('%s', () => delimiter);
 
+      const error = (code, params) => formatError({code, field, params}, messages);
+      if (INVALID_UNICODE.test(raw)) return error('INVALID_UNICODE');
+      if (LINE_BREAK.test(raw)) return error('LINE_BREAK');
+      if (!value) return error('REQUIRED');
+
       if (input.type === 'url') {
         const url = normalizeHttpsUrl(value);
-        if (LINE_BREAK.test(raw) || !url) return messages.invalidUrl;
-        normalized[input.name] = url;
+        if (!url) return error('INVALID_HTTPS_URL');
+        // The URL parser serializes HTTPS hosts and paths in ASCII.
+        if (url.length > MAX_URL_BYTES) return error('TOO_MANY_BYTES', {max: MAX_URL_BYTES});
+        normalized[field] = url;
       } else {
-        if (!value || LINE_BREAK.test(raw) || [...value].length > 20) return messages.invalidText;
-        normalized[input.name] = value;
+        const max = field === 'siteDescription' ? 100 : 20;
+        if ([...value].length > max) return error('TOO_LONG', {max});
+        normalized[field] = value;
       }
     }
 
@@ -54,8 +81,7 @@ function initBlogrollClient(encodeAttribute, formatLinkgridRow) {
   async function getErrorMessage(response, messages) {
     try {
       const body = await response.json();
-      const code = body?.error?.code;
-      if (Object.hasOwn(messages.errors, code)) return messages.errors[code];
+      return formatError(body?.error, messages);
     } catch {
       // The upstream service may send a non-JSON error page.
     }
@@ -199,7 +225,7 @@ function initBlogrollClient(encodeAttribute, formatLinkgridRow) {
             if (!result) {
               const turnstileToken = captchaPassed && window.blogrollCaptcha.getToken(form);
               if (!turnstileToken) {
-                result = submissionMessages.errors.INVALID_TURNSTILE;
+                result = formatError({code: 'INVALID_TURNSTILE'}, submissionMessages);
               } else {
                 const fields = Object.fromEntries(inputs.map(input => [input.name, input.value.trim()]));
                 const response = await window.fetch(new URL('/api/v1/submit', form.dataset.serverUrl), {
