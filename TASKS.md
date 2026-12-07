@@ -180,3 +180,8 @@ The main agent runs `pnpm test` for the integrated change and checks the 80% bra
 Local Wrangler verified readiness under concurrent requests, repeated migrations, portal assets, password sign-in, cron dispatch, and D1 maintenance. Integration tests covered single-use authentication, atomic moderation with more than 100 targets, and key reset across warmed instances. Workers release tests verified the migration gate and preview isolation with a local Wrangler stub.
 
 The integrated suite reached 95.96% branch coverage. A repeat exposed an intermittent recovery-code button focus assertion in the existing admin UI suite, which passed when run separately. Local Wrangler processes sharing the same database can report a SQLite lock if migrations run simultaneously. Retrying a single process succeeded.
+
+## Follow-up: Import NexT link grids
+
+- [x] Import both NexT link-grid tags using the theme handler and validate all links before saving them as approved.
+- [x] Add the localized import dialog and verify atomic imports, duplicate rejection and cache refresh on MySQL, PostgreSQL and local Wrangler D1.

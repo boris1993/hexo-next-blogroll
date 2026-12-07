@@ -14,6 +14,7 @@ export async function request(path, method = 'GET', data) {
   if (!response.ok) {
     const error = new Error(body.error?.message);
     error.code = body.error?.code;
+    error.line = body.error?.line;
     if (error.code === 'UNAUTHENTICATED' && path.startsWith('/api/admin/')) {
       window.location.replace('/admin/login');
     }

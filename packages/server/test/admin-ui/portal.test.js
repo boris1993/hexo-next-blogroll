@@ -26,6 +26,7 @@ const totp = '/api/admin/v1/totp';
 const passkeys = '/api/admin/v1/passkeys';
 const webhooks = '/api/admin/v1/webhooks';
 const webhookStatus = webhooks + '/status';
+const siteImport = '/api/admin/v1/sites/import';
 const settingsResponses = {
   [session]: [200, { username: 'owner' }],
   [totp]: [200, { totpEnabled: false }],
@@ -810,6 +811,76 @@ function mockModeration(t, handle) {
     return handle(path, method, body);
   });
 }
+
+test('the import dialog preserves both fields on errors and describes the failing line in each language', async t => {
+  const entry = '{% lg %}\nSite | https://example.test | Notes | /favicon.ico\n{% endlg %}';
+  const values = { source: entry, blogUrl: ' https://blog.example/ ' };
+  const validation = { code: 'INVALID_IMPORT_ROW', line: 2 };
+  mockModeration(t, path => path === siteImport ? [400, { error: validation }] : [200, { items: [], total: 0 }]);
+  await open('/admin');
+
+  for (const language of Object.keys(languages)) {
+    await chooseLanguage(language);
+    await click('#open-link-import');
+    const dialog = select('[role=dialog]');
+    const form = select('#link-import-form');
+    const translation = messages(language);
+    assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, translation.importLinks);
+    assert.equal(document.getElementById(dialog.getAttribute('aria-describedby')).textContent, translation.importSummary);
+    assert.equal(form.elements.source.tagName, 'TEXTAREA');
+    assert.equal(form.elements.source.required, true);
+    assert.equal(form.elements.blogUrl.required, false);
+    assert.equal(select('label[for=link-import-source]').textContent, translation.importSource);
+    await submit('#link-import-form', values);
+    assert.deepEqual(calls.at(-1), { path: siteImport, method: 'POST', body: { source: entry, blogUrl: 'https://blog.example/' } });
+    assert.equal(dialog.querySelector('[role=alert]').textContent, translation.invalidImportLine.replace('{{line}}', '2'));
+    assert.equal(form.elements.source.value, values.source);
+    assert.equal(form.elements.blogUrl.value, values.blogUrl);
+    assert.equal(form.querySelector('[type=submit]').disabled, false);
+    await click('#link-import-form button:not([type=submit])');
+    assert.equal(select('[role=dialog]'), null);
+  }
+  assert.equal(siteRequests().length, 1);
+  assert.equal(select('#moderation-result'), null);
+  assert.equal(select('#deployment-toast'), null);
+});
+
+test('importing refreshes the first approved page and offers deployment after success', async t => {
+  const pending = Promise.withResolvers();
+  const source = '{% linkgrid %}\nSite | https://site.example/2 | Notes | https://site.example/favicon.ico\n{% endlinkgrid %}';
+  mockApi(t, (path, method, body) => {
+    if (path === siteImport) {
+      assert.equal(method, 'POST');
+      assert.deepEqual(body, { source });
+      return pending.promise;
+    }
+    if (path === webhookStatus) return [200, { webhooksEnabled: true }];
+    if (path === webhooks) return [200, [{ id: 1, name: 'Blog', hostname: 'blog.example' }]];
+    const params = new URL(path, 'https://owner.test').searchParams;
+    return list(params.get('status') === 'approved' ? [sampleSites[1]] : [], params);
+  });
+  await open('/admin');
+  await change('site-status', 'deleted');
+  await click('#open-link-import');
+  await submit('#link-import-form', { source });
+
+  assert.equal(select('#link-import-source').disabled, true);
+  assert.equal(select('#link-import-form button:not([type=submit])').disabled, true);
+  assert.equal(select('#moderation-result'), null);
+  assert.equal(select('#deployment-toast'), null);
+  assert.equal(siteRequests().length, 2);
+
+  await act(async () => pending.resolve([201, { changedCount: 1, approvedListChanged: true }]));
+  assert.equal(select('[role=dialog]'), null);
+  assert.equal(select('#moderation-result').textContent, en.importResult_one);
+  assert.equal(siteRequests().at(-1).path, '/api/admin/v1/sites?status=approved&page=1&limit=10');
+  assert.match(select('.moderation table').textContent, /Site 2/);
+  assert.match(select('#deployment-toast').textContent, /Published links have changed/);
+  assert.equal(calls.some(({ path }) => path === webhooks + '/deploy'), false);
+
+  await click('#open-link-import');
+  assert.equal(select('#link-import-source').value, '');
+});
 
 test('moderation selection follows the visible page and clears on pagination, filters and search', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });

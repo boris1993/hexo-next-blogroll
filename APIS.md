@@ -214,6 +214,14 @@ The default request `GET /api/admin/v1/sites?q=Hexo` returns only the pending si
 }
 ```
 
+### Import NexT links
+
+`POST /api/admin/v1/sites/import` accepts JSON with `source` and an optional HTTPS `blogUrl` for relative favicons, including the theme's default image. Paste one or more complete `linkgrid` or `lg` blocks. The importer uses NexT's positional image, delimiter and comment arguments and accepts plain text and URLs in rows. Link fields follow the same validation as public submissions. The existing 32 KiB JSON request limit applies.
+
+The route requires an admin session and the same origin. It inserts the links as approved in one transaction and returns `201` with `changedCount` and `approvedListChanged: true`. The published list is invalidated after commit, then the portal can offer deployment. Invalid input or a duplicate normalized site URL anywhere in the paste or database aborts the whole import. Existing links, including deleted ones, retain their state.
+
+`400 INVALID_LINKGRID` identifies malformed or empty blocks, and `400 INVALID_BLOG_URL` identifies an invalid blog URL. `400 INVALID_IMPORT_ROW` includes a one-based `error.line` and may include `error.field`. A duplicate returns `409 SITE_URL_EXISTS`.
+
 ### Approve, delete and restore
 
 | Operation   | One site (no body)                      | Several sites                                                                  |

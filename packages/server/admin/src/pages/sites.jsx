@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, HStack, Input, Notification, Panel, Placeholder, SelectPicker, VisuallyHidden } from 'rsuite';
 import { moderate, request } from '../api/client.js';
+import { ImportSites } from '../components/import-sites.jsx';
 import { eligible, SiteTable } from '../components/site-table.jsx';
 
 export function Sites({ onPublishedChange, children }) {
@@ -16,6 +17,7 @@ export function Sites({ onPublishedChange, children }) {
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState(null);
   const { status, q, page, limit } = filters;
   const trashed = status === 'deleted';
@@ -73,15 +75,25 @@ export function Sites({ onPublishedChange, children }) {
     return selected.filter(id => applicable.includes(id));
   }
 
+  function complete(key, { changedCount, approvedListChanged }, changes) {
+    setNotice({ key, changedCount });
+    reload(changes);
+    if (approvedListChanged) onPublishedChange();
+  }
+
+  function imported(response) {
+    setImporting(false);
+    setSearchPending(false);
+    setComposing(false);
+    complete('importResult', response, { status: 'approved', q: '', page: 1 });
+  }
+
   async function mutate(operation, id) {
     setBusy(true);
     setNotice(null);
     try {
       const response = await moderate(operation, id ? [id] : selectedFor(operation), !id);
-      const { changedCount } = response;
-      setNotice({ key: operation + 'Result', changedCount });
-      reload();
-      if (response.approvedListChanged) onPublishedChange();
+      complete(operation + 'Result', response);
     } catch (error) {
       setNotice({ error: error.code === 'NOT_FOUND' ? 'siteNotFound' : error.code || 'requestError' });
     } finally {
@@ -104,6 +116,9 @@ export function Sites({ onPublishedChange, children }) {
           searchable={false} cleanable={false} responsive={false}
           data={['all', 'pending', 'approved', 'deleted'].map(key => ({ value: key, label: t(key) }))}
           onChange={status => filter({ status })} />
+        <Button id="open-link-import" appearance="primary" disabled={busy} onClick={() => setImporting(true)}>
+          {t('importLinks')}
+        </Button>
       </HStack>
       {failed ? <div id="sites-error" role="alert"><p>{t('listFailed')}</p>
         <Button onClick={() => reload()}>{t('retry')}</Button></div>
@@ -131,6 +146,7 @@ export function Sites({ onPublishedChange, children }) {
         </>}
     </Panel>
   </main>
+    {importing && <ImportSites onClose={() => setImporting(false)} onImport={imported} />}
     <div className="toast-stack">
       {notice && <Notification id="moderation-result" type={notice.error ? 'error' : 'success'}
         role={notice.error ? 'alert' : 'status'}>
