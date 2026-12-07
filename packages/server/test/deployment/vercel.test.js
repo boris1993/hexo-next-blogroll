@@ -34,7 +34,10 @@ test('Vercel cron requires its own bearer credential before opening the database
   const handle = vercelHandler({ CRON_SECRET: 'cron' }, start);
   assert.equal((await vercelHandler({}, start)(call(cron, 'GET', 'Bearer '))).status, 401);
   assert.equal((await handle(call(cron, 'GET', 'Bearer build'))).status, 401);
-  assert.equal((await handle(call(cron, 'POST', 'Bearer cron'))).status, 405);
+  const invalidMethod = await handle(call(cron, 'POST', 'Bearer cron'));
+  assert.equal(invalidMethod.status, 405);
+  assert.equal(invalidMethod.headers.get('allow'), 'GET');
+  assert.equal((await invalidMethod.json()).error.code, 'METHOD_NOT_ALLOWED');
   assert.equal(calls, 0);
   const [cleanup, page, api] = await Promise.all([
     handle(call(cron, 'GET', 'Bearer cron')), handle(call('/admin/login')), handle(call('/api/v1/sites')),

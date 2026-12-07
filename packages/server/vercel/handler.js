@@ -1,6 +1,6 @@
 'use strict';
 
-import { databaseUnavailableResponse, errorResponse, validateTransport } from '../core/http.js';
+import { databaseUnavailableResponse, errorResponse, HttpError, validateTransport } from '../core/http.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const digest = value => createHash('sha256').update(value).digest();
@@ -29,14 +29,18 @@ export function vercelHandler(env, initialize) {
       }
       const expected = env.CRON_SECRET;
       if (!expected || !timingSafeEqual(digest('Bearer ' + expected), digest(request.headers.get('authorization') ?? ''))) {
-        return Response.json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid scheduler credential.' } }, {
-          status: 401, headers: { ...headers, 'www-authenticate': 'Bearer' },
+        return errorResponse(new HttpError(401, 'UNAUTHENTICATED', 'Invalid scheduler credential.'), {
+          ...headers, 'www-authenticate': 'Bearer',
         });
       }
-      if (request.method !== 'GET') return new Response(null, { status: 405, headers: { ...headers, allow: 'GET' } });
+      if (request.method !== 'GET') return errorResponse(new HttpError(405, 'METHOD_NOT_ALLOWED', 'Use GET for scheduled maintenance.'), { ...headers, allow: 'GET' });
       const app = await application();
       if (!app) return databaseUnavailableResponse(request);
-      await app.maintain();
+      try {
+        await app.maintain();
+      } catch (error) {
+        return errorResponse(error, headers);
+      }
       return new Response(null, { status: 204, headers });
     }
     const app = await application();

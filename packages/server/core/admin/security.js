@@ -3,7 +3,7 @@
 import { createHash, randomBytes, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
 import { argon2idAsync } from '@noble/hashes/argon2.js';
 import { Secret, TOTP } from 'otpauth';
-import { HttpError, invalidField } from '../http.js';
+import { HttpError, invalidField, requiredText } from '../http.js';
 
 export const invalidCredentials = () => new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid sign-in details.');
 export const notFound = () => new HttpError(404, 'NOT_FOUND', 'Not found.');
@@ -14,18 +14,18 @@ export const recovery = () => randomBytes(20).toString('hex');
 export const equal = (a, b) => timingSafeEqual(digest(a), digest(b));
 
 export function textField(body, name, min, max, trim = false) {
-  const value = body?.[name];
-  if (typeof value === 'string' && value.isWellFormed() && !value.includes('\0')) {
-    const result = trim ? value.trim() : value;
-    const length = [...result].length;
-    if (length >= min && length <= max) return result;
-  }
-  throw invalidField(name, 'Enter a valid value.');
+  const value = requiredText(name, body?.[name]);
+  const result = trim ? value.trim() : value;
+  const length = [...result].length;
+  if (!length) throw invalidField(name, 'REQUIRED', 'This field is required.');
+  if (length < min) throw invalidField(name, 'TOO_SHORT', `Use at least ${min} characters.`, { min });
+  if (length > max) throw invalidField(name, 'TOO_LONG', `Use at most ${max} characters.`, { max });
+  return result;
 }
 
 export function newPassword(body, name) {
   const value = textField(body, name, 6, 128);
-  if (/[\r\n]/.test(value)) throw invalidField(name, 'Enter your password on a single line.');
+  if (/[\r\n]/.test(value)) throw invalidField(name, 'LINE_BREAK', 'Enter your password on a single line.');
   return value;
 }
 

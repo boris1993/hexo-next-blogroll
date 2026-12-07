@@ -7,7 +7,7 @@ import { trashCutoff } from '../maintenance.js';
 import { notFound } from './security.js';
 
 function positiveInteger(raw, field) {
-  if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw invalidField(field, 'Enter a positive integer.');
+  if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw invalidField(field, 'INVALID_FORMAT', 'Enter a positive integer.');
   return Number(raw);
 }
 
@@ -15,9 +15,11 @@ export async function listSites({ orm, schema: { sites }, now, request }) {
   const params = new URL(request.url).searchParams;
   const status = params.get('status') ?? 'all';
   const page = positiveInteger(params.get('page') ?? '1', 'page');
-  const limit = positiveInteger(params.get('limit') ?? '10', 'limit');
-  if (limit > 100) throw invalidField('limit', 'Choose a page size from 1 to 100.');
-  if (!['all', 'pending', 'approved', 'deleted'].includes(status)) throw invalidField('status', 'Choose a valid site status.');
+  const rawLimit = params.get('limit') ?? '10';
+  if (!/^(?:0|-?[1-9]\d*)$/.test(rawLimit)) throw invalidField('limit', 'INVALID_FORMAT', 'Enter an integer.');
+  const limit = Number(rawLimit);
+  if (limit < 1 || limit > 100) throw invalidField('limit', 'OUT_OF_RANGE', 'Choose a page size from 1 to 100.', { min: 1, max: 100 });
+  if (!['all', 'pending', 'approved', 'deleted'].includes(status)) throw invalidField('status', 'INVALID_FORMAT', 'Choose a valid site status.');
   const predicate = status === 'deleted' ? gt(sites.deletedAt, trashCutoff(now))
     : and(isNull(sites.deletedAt), status === 'all' ? undefined : eq(sites.isApproved, status === 'approved'));
   const needle = (params.get('q') ?? '').trim();
@@ -64,7 +66,7 @@ export function moderationTargets(method, path, request, body) {
   else if (action === 'delete') ids = new URL(request.url).searchParams.getAll('ids').map(raw => positiveInteger(raw, 'ids'));
   else ids = body?.ids;
   if (!Array.isArray(ids) || !ids.length || !ids.every(id => Number.isSafeInteger(id) && id > 0)
-    || new Set(ids).size !== ids.length) throw invalidField('ids', 'Provide a nonempty list of distinct positive IDs.');
+    || new Set(ids).size !== ids.length) throw invalidField('ids', 'INVALID_FORMAT', 'Provide a nonempty list of distinct positive IDs.');
   if (ids.some(id => id > 2147483647)) throw notFound();
   return { action, ids: ids.toSorted((a, b) => a - b) };
 }

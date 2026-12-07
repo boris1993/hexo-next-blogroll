@@ -2,7 +2,7 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
-import { HttpError } from '../http.js';
+import { errorResponse, HttpError } from '../http.js';
 
 const digest = value => createHash('sha256').update(value).digest();
 
@@ -19,8 +19,8 @@ export function approvedSites(database, env) {
     const [row] = bearer ? await database.withConnection(({ orm, schema: { installationSecrets } }) =>
       orm.select({ secret: installationSecrets.buildSecret }).from(installationSecrets).where(eq(installationSecrets.id, 1))) : [];
     if (!row || !timingSafeEqual(digest(row.secret), digest(bearer[1]))) {
-      return Response.json({ error: { code: 'UNAUTHENTICATED', message: 'A valid build secret is required.' } }, {
-        status: 401, headers: { 'www-authenticate': 'Bearer' },
+      return errorResponse(new HttpError(401, 'UNAUTHENTICATED', 'A valid build secret is required.'), {
+        'www-authenticate': 'Bearer',
       });
     }
     const now = Date.now();

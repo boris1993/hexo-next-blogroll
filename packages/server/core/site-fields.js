@@ -1,20 +1,21 @@
 'use strict';
 
-import { invalidField } from './http.js';
+import { invalidField, requiredText } from './http.js';
 
 export function normalizeSiteField(field, raw) {
-  if (typeof raw !== 'string' || !raw.trim()) throw invalidField(field, 'This field is required.');
-  if (raw.includes('\0') || !raw.isWellFormed()) throw invalidField(field, 'Enter valid Unicode text.');
-  if (/[\r\n\u2028\u2029]/u.test(raw)) throw invalidField(field, 'Use a single line.');
+  requiredText(field, raw);
+  if (/[\r\n\u2028\u2029]/u.test(raw)) throw invalidField(field, 'LINE_BREAK', 'Use a single line.');
   const value = raw.trim();
+  if (!value) throw invalidField(field, 'REQUIRED', 'This field is required.');
   if (field === 'siteUrl' || field === 'faviconUrl') {
     const url = URL.parse(value);
     if (!/^https:\/\//i.test(value) || !url?.hostname || url.username || url.password) {
-      throw invalidField(field, 'Enter an HTTPS URL without credentials.');
+      throw invalidField(field, 'INVALID_HTTPS_URL', 'Enter an HTTPS URL without credentials.');
     }
-    if (Buffer.byteLength(url.href) > 2048) throw invalidField(field, 'The URL exceeds 2048 bytes.');
+    if (Buffer.byteLength(url.href) > 2048) throw invalidField(field, 'TOO_MANY_BYTES', 'The URL exceeds 2048 bytes.', { max: 2048 });
     return url.href;
   }
-  if ([...value].length > 20) throw invalidField(field, 'Use at most 20 characters.');
+  const maxLength = field === 'siteDescription' ? 100 : 20;
+  if ([...value].length > maxLength) throw invalidField(field, 'TOO_LONG', `Use at most ${maxLength} characters.`, { max: maxLength });
   return value;
 }

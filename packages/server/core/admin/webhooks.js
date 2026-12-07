@@ -9,9 +9,10 @@ function parseTarget(value) {
   const url = URL.parse(value);
   const authority = /^https:\/\/([^/?#\\]+)/i.exec(value)?.[1];
   if (!authority || !url || url.protocol !== 'https:' || !url.hostname || url.username || url.password
-    || authority.includes('@') || /[#\\\r\n\t]/.test(value) || Buffer.byteLength(url.href) > 65535) {
-    throw invalidField('url', 'Enter an absolute HTTPS URL without credentials or a fragment.');
+    || authority.includes('@') || /[#\\\r\n\t]/.test(value)) {
+    throw invalidField('url', 'INVALID_WEBHOOK_URL', 'Enter an absolute HTTPS URL without credentials or a fragment.');
   }
+  if (Buffer.byteLength(url.href) > 65535) throw invalidField('url', 'TOO_MANY_BYTES', 'The URL exceeds 65535 bytes.', { max: 65535 });
   return url;
 }
 
@@ -27,7 +28,7 @@ export async function webhookSettings(ctx, method, endpoint, body) {
       return Response.json(row);
     }
     if (method !== 'PATCH') throw notFound();
-    if (typeof body.webhooksEnabled !== 'boolean') throw invalidField('webhooksEnabled', 'Choose whether webhooks are enabled.');
+    if (typeof body.webhooksEnabled !== 'boolean') throw invalidField('webhooksEnabled', 'INVALID_TYPE', 'Choose whether webhooks are enabled.');
     await write(ctx, orm.update(settings).set({ webhooksEnabled: body.webhooksEnabled }).where(eq(settings.id, 1)));
     return Response.json({ webhooksEnabled: body.webhooksEnabled });
   }
@@ -48,7 +49,7 @@ export async function webhookSettings(ctx, method, endpoint, body) {
     await write(ctx, orm.delete(webhooks).where(eq(webhooks.id, id)));
     return noContent();
   }
-  if (body.name === undefined && body.url === undefined) throw invalidField('name', 'Supply a name or URL to update.');
+  if (body.name === undefined && body.url === undefined) throw invalidField('name', 'REQUIRED', 'Supply a name or URL to update.');
   if (body.name !== undefined) row.name = textField(body, 'name', 1, 32768, true);
   if (body.url !== undefined) row.url = parseTarget(textField(body, 'url', 1, 32768, true)).href;
   await write(ctx, orm.update(webhooks).set({ name: row.name, url: row.url }).where(eq(webhooks.id, id)));
@@ -56,7 +57,7 @@ export async function webhookSettings(ctx, method, endpoint, body) {
 }
 
 export async function deploymentTargets({ orm, schema: { settings, webhooks } }, body) {
-  if (Object.keys(body).length) throw invalidField('body', 'Send an empty object.');
+  if (Object.keys(body).length) throw invalidField('body', 'INVALID_FORMAT', 'Send an empty object.');
   const [row] = await orm.select({ enabled: settings.webhooksEnabled }).from(settings).where(eq(settings.id, 1));
   if (!row.enabled) throw new HttpError(409, 'WEBHOOKS_DISABLED', 'Deployment webhooks are disabled.');
   const targets = await orm.select().from(webhooks).orderBy(webhooks.id);

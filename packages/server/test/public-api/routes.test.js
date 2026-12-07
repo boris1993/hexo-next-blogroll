@@ -6,7 +6,7 @@ import { freshDatabase } from '../../test-support/database.js';
 import { startServer } from '../../index.js';
 
 const site = {
-  siteName: '春'.repeat(20) + ' ', siteDescription: '  Thoughts  ',
+  siteName: '春'.repeat(20) + ' ', siteDescription: '  ' + '🌍'.repeat(100) + '  ',
   siteUrl: ' HTTPS://Example.COM/zh ', faviconUrl: 'HTTPS://example.COM/icon.ico',
   turnstileToken: 'widget-token',
 };
@@ -39,13 +39,14 @@ for (const type of ['MYSQL', 'PG']) {
     const list = (token = secret) => fetch(base + 'sites', {
       headers: token ? { authorization: 'Bearer ' + token } : {},
     });
-    async function expectError(response, status, code, field) {
+    async function expectError(response, status, code, field, params) {
       assert.equal(response.status, status);
       assert.equal(response.headers.get('cache-control'), 'no-store');
       const value = await response.json();
       assert.equal(value.error.code, code);
       assert.equal(value.error.field, field);
       assert.ok(value.error.message);
+      assert.deepEqual(value.error.params, params);
     }
     try {
       const preflight = await fetch(base + 'submit', { method: 'OPTIONS' });
@@ -54,25 +55,29 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal(preflight.headers.get('access-control-allow-methods'), 'POST');
       assert.equal(preflight.headers.get('access-control-allow-headers'), 'Content-Type');
       await expectError(await post('{'), 400, 'INVALID_JSON');
+      await expectError(await post([]), 400, 'INVALID_TYPE', 'body');
       await expectError(await post(site, { 'content-type': 'text/plain' }), 415, 'UNSUPPORTED_MEDIA_TYPE');
       const large = await fetch(base + 'submit', {
         method: 'POST', headers: { 'content-type': 'application/json' }, duplex: 'half',
         body: (async function* () { yield 'a'.repeat(20_000); yield 'a'.repeat(20_000); })(),
       });
       assert.equal(large.headers.get('access-control-allow-origin'), '*');
-      await expectError(large, 413, 'PAYLOAD_TOO_LARGE');
-      await expectError(await post(' '.repeat(32_769)), 413, 'PAYLOAD_TOO_LARGE');
-      for (const [field, value] of [
-        ['siteName', 'a\0b'], ['siteDescription', '\udc00'], ['turnstileToken', 'a'.repeat(2049)],
-        ['siteName', null], ['siteDescription', 'a'.repeat(21)], ['siteUrl', 'https://me:p@example.com'],
-        ['faviconUrl', 'http://example.com'], ['siteUrl', 'https:example.com'], ['siteUrl', 'https://'],
-        ['faviconUrl', 'https://example.com/' + '你'.repeat(226)], ['turnstileToken', ' '],
-        ['siteName', 'name\r'], ['siteDescription', '\nhello'], ['siteUrl', '\u2028https://example.com'],
-        ['faviconUrl', 'https://example.com/\u2029'],
+      await expectError(large, 413, 'PAYLOAD_TOO_LARGE', undefined, { max: 32768 });
+      await expectError(await post(' '.repeat(32_769)), 413, 'PAYLOAD_TOO_LARGE', undefined, { max: 32768 });
+      for (const [field, value, code, params] of [
+        ['siteName', 'a\0b', 'INVALID_UNICODE'], ['siteDescription', '\udc00', 'INVALID_UNICODE'],
+        ['turnstileToken', 'a'.repeat(2049), 'TOO_LONG', { max: 2048 }], ['siteName', null, 'REQUIRED'],
+        ['siteName', 2, 'INVALID_TYPE'], ['siteName', '🌍'.repeat(21), 'TOO_LONG', { max: 20 }],
+        ['siteDescription', '🌍'.repeat(101), 'TOO_LONG', { max: 100 }],
+        ['siteUrl', 'https://me:p@example.com', 'INVALID_HTTPS_URL'], ['faviconUrl', 'http://example.com', 'INVALID_HTTPS_URL'],
+        ['siteUrl', 'https:example.com', 'INVALID_HTTPS_URL'], ['siteUrl', 'https://', 'INVALID_HTTPS_URL'],
+        ['faviconUrl', 'https://example.com/' + '你'.repeat(226), 'TOO_MANY_BYTES', { max: 2048 }], ['turnstileToken', ' ', 'REQUIRED'],
+        ['siteName', 'name\r', 'LINE_BREAK'], ['siteDescription', '\nhello', 'LINE_BREAK'],
+        ['siteUrl', '\u2028https://example.com', 'LINE_BREAK'], ['faviconUrl', 'https://example.com/\u2029', 'LINE_BREAK'],
       ]) {
         const response = await post({ ...site, [field]: value });
         assert.equal(response.headers.get('access-control-allow-origin'), '*');
-        await expectError(response, 400, 'INVALID_FIELD', field);
+        await expectError(response, 400, code, field, params);
       }
       assert.equal(calls, 0);
       for (const [verify, status, code] of [
@@ -99,7 +104,7 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal(stored.site_url.toString(), 'https://example.com/zh');
       assert.equal(stored.favicon_url.toString(), 'https://example.com/icon.ico');
       assert.equal(stored.site_name, '春'.repeat(20));
-      assert.equal(stored.site_description, 'Thoughts');
+      assert.equal(stored.site_description, '🌍'.repeat(100));
       assert.equal(Number(stored.is_approved), 0);
       assert.equal(stored.deleted_at, null);
       if (type === 'MYSQL') await db.query("SET SESSION lc_messages = 'de_DE'");
@@ -117,7 +122,7 @@ for (const type of ['MYSQL', 'PG']) {
         await query('COMMIT');
       });
       const expected = ['B', 'C'].map(name => ({
-        siteName: name, siteDescription: 'Thoughts', siteUrl: 'https://example.com/' + name, faviconUrl: 'https://example.com/icon.ico',
+        siteName: name, siteDescription: '🌍'.repeat(100), siteUrl: 'https://example.com/' + name, faviconUrl: 'https://example.com/icon.ico',
       }));
       assert.deepEqual(await (await list()).json(), expected);
       for (const token of ['', 'wrong-token']) {

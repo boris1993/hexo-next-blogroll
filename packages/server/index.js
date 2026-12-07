@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { BlockList, isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import { once } from 'node:events';
-import { errorResponse, validateTransport } from './core/http.js';
+import { errorResponse, HttpError, validateTransport } from './core/http.js';
 import { createAssetReader } from './assets.js';
 import { createApplication } from './core/application.js';
 import { migrateDatabase } from './scripts/db-migrate.js';
@@ -47,12 +47,7 @@ export async function startServer(env = process.env, dependencies) {
   const server = createServer(async (incoming, outgoing) => {
     try {
       const url = requestURL(incoming);
-      if (!url) {
-        incoming.resume();
-        outgoing.writeHead(400, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        outgoing.end(JSON.stringify({ error: { code: 'INVALID_REQUEST', message: 'Invalid request address.' } }));
-        return;
-      }
+      if (!url) throw new HttpError(400, 'INVALID_REQUEST', 'Invalid request address.');
       const request = new Request(url, {
         method: incoming.method,
         headers: incoming.headers,

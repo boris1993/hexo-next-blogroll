@@ -79,7 +79,7 @@ test('Worker with local D1 waits for migration, serves portal assets, imports li
     source: '{% lg "/avatar.png" "::" "#" %}\n# note\nBlog :: https://example.test/Path :: About\n{% endlg %}',
   }, { cookie });
   assert.equal(imported.status, 201, await imported.clone().text());
-  assert.deepEqual(await imported.json(), { changedCount: 1, approvedListChanged: true });
+  assert.deepEqual(await imported.json(), { changedCount: 1, approvedListChanged: true, skipped: [] });
   const cleanup = await request('/__scheduled?cron=0+*+*+*+*');
   assert.equal(cleanup.status, 200, await cleanup.text());
 });
@@ -108,9 +108,13 @@ test('D1 submission preserves URL case and a warmed instance rejects a reset bui
   const { secret } = await (await request('GET', build, undefined, headers)).json();
   const list = token => request('GET', '/api/v1/sites', undefined, { authorization: 'Bearer ' + token }, second);
   assert.deepEqual(await (await list(secret)).json(), []);
-  const submit = siteUrl => request('POST', '/api/v1/submit', {
-    siteName: 'Example', siteDescription: 'About', siteUrl, faviconUrl: 'https://example.com/icon', turnstileToken: 'test',
+  const description = '🌍'.repeat(100);
+  const submit = (siteUrl, siteDescription = description) => request('POST', '/api/v1/submit', {
+    siteName: 'Example', siteDescription, siteUrl, faviconUrl: 'https://example.com/icon', turnstileToken: 'test',
   });
+  const tooLong = await submit('https://example.com/Path', description + '🌍');
+  assert.equal(tooLong.status, 400);
+  assert.equal((await tooLong.json()).error.field, 'siteDescription');
   const first = await submit('https://example.com/Path');
   assert.equal(first.status, 201, await first.text());
   assert.equal((await submit('https://example.com/Path')).status, 409);

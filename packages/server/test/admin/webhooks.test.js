@@ -61,14 +61,14 @@ for (const type of ['MYSQL', 'PG']) {
       await error(request('POST', '/webhooks/deploy', {}, { ...headers, origin: 'https://other.example' }), 403, 'ORIGIN_DENIED');
       assert.deepEqual(await json(request('GET', '/webhooks/status')), { webhooksEnabled: false });
       await error(deploy(), 409, 'WEBHOOKS_DISABLED');
-      await error(enable('yes'), 400, 'INVALID_FIELD');
+      await error(enable('yes'), 400, 'INVALID_TYPE');
       assert.deepEqual(await json(enable(true)), { webhooksEnabled: true });
       assert.deepEqual(await json(request('GET', '/webhooks/status')), { webhooksEnabled: true });
       await error(deploy(), 409, 'NO_WEBHOOKS');
-      await error(request('POST', '/webhooks/deploy', { id: 1 }), 400, 'INVALID_FIELD');
+      await error(request('POST', '/webhooks/deploy', { id: 1 }), 400, 'INVALID_FORMAT');
       for (const url of ['http://hooks.example', 'https://me:p@hooks.example', 'https://@hooks.example',
         'https://hooks.example/path#', 'https://hooks.example/path#fragment', '/deploy']) {
-        await error(create('Build', url), 400, 'INVALID_FIELD');
+        await error(create('Build', url), 400, 'INVALID_WEBHOOK_URL');
       }
       assert.equal(calls.length, 0);
       const aURL = 'https://one.example/private-path/A?token=Xa%2B';
@@ -77,7 +77,7 @@ for (const type of ['MYSQL', 'PG']) {
       const b = await json(create('Second', bURL), 201);
       assert.deepEqual(a, { id: 1, name: 'First', hostname: 'one.example' });
       assert.deepEqual(await json(request('GET', '/webhooks')), [a, b]);
-      await error(request('PATCH', '/webhooks/1', {}), 400, 'INVALID_FIELD');
+      await error(request('PATCH', '/webhooks/1', {}), 400, 'REQUIRED');
       await error(request('DELETE', '/webhooks/100'), 404, 'NOT_FOUND');
       await db.query("INSERT INTO sites (site_name,site_description,site_url,favicon_url) VALUES ('A','A','https://a.example','https://a.example/i')");
       await json(request('PATCH', '/site/approve/1'));

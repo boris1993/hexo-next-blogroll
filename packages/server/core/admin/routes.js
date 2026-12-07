@@ -6,7 +6,7 @@ import { noContent, HttpError, readJson, invalidField } from '../http.js';
 import { adminUnit, guard, locked, withAction, write } from './unit-of-work.js';
 import { webhookSettings, deploymentTargets, dispatch } from './webhooks.js';
 import { listSites, moderationTargets, moderateSites } from './moderation.js';
-import { importSites, mapImportError } from './site-import.js';
+import { importSites } from './site-import.js';
 import { accountSettings, passwordLogin } from './account.js';
 import { authenticatePasskey, passkeyOptions, passkeySettings } from './passkeys.js';
 import { totpSettings } from './totp.js';
@@ -92,7 +92,6 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
     if (['POST', 'PATCH'].includes(method) && !singleSitePatch && path !== logout) {
       try {
         body = await readJson(request);
-        if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalidField('body', 'Send a JSON object.');
       } catch (error) {
         inputError = error;
       }
@@ -136,7 +135,7 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
         let cleared;
         if (body.method === 'password') recoveryCodeRotated = await passwordLogin(ctx, body);
         else if (body.method === 'passkey') cleared = await authenticatePasskey(ctx, body);
-        else throw invalidField('method', 'Select a sign-in method.');
+        else throw invalidField('method', 'INVALID_FORMAT', 'Select a sign-in method.');
         const token = opaque();
         await write(ctx, orm.insert(adminSessions).values({ adminId: 1, tokenHash: digest(token), expiresAt: new Date(now + ttl) }));
         const response = Response.json({ username: admin.username, recoveryCodeRotated });
@@ -159,7 +158,7 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
           }
           if (isImport) {
             const outcome = await importSites(action, body);
-            return { publishedChanged: true, response: Response.json(outcome, { status: 201 }) };
+            return { publishedChanged: outcome.approvedListChanged, response: Response.json(outcome, { status: outcome.approvedListChanged ? 201 : 200 }) };
           }
           if (method === 'GET' && endpoint === '/sites') return await listSites(action);
           if (endpoint === '/site' || endpoint.startsWith('/site/')) {
@@ -173,13 +172,9 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
           throw notFound();
         });
       } catch (error) {
-        if (isImport) error = mapImportError(error);
         if (!(error instanceof HttpError)) throw error;
         return error;
       }
-    }).catch(error => {
-      // D1 executes the inserts only when the complete unit of work commits.
-      throw isImport && database.dialect === 'd1' ? mapImportError(error) : error;
     });
     if (result instanceof HttpError) throw result;
     if (result.publishedChanged) invalidateSites();

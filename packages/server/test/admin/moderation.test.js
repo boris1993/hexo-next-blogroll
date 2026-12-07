@@ -63,7 +63,9 @@ for (const type of ['MYSQL', 'PG']) {
       assert.deepEqual((await sites('?q=100xA')).items, []);
       assert.deepEqual((await sites('?status=approved')).items.map(s => s.id), [2]);
       assert.deepEqual((await sites('?status=pending')).items.map(s => s.id), [1]);
-      for (const query of ['?page=0', '?limit=101', '?limit=0', '?status=other']) await error('GET', 'sites' + query, undefined, 400, 'INVALID_FIELD');
+      for (const [query, code] of [
+        ['?page=0', 'INVALID_FORMAT'], ['?limit=101', 'OUT_OF_RANGE'], ['?limit=0', 'OUT_OF_RANGE'], ['?status=other', 'INVALID_FORMAT'],
+      ]) await error('GET', 'sites' + query, undefined, 400, code);
       peer = await startServer(env, options);
       assert.deepEqual(await published(), ['Summer']);
       assert.deepEqual(await published(peer), ['Summer']);
@@ -86,8 +88,8 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal(await rev(), 1n);
       await error('DELETE', 'site?ids=2&ids=100', undefined, 404, 'NOT_FOUND');
       await error('POST', 'site/approve', { ids: [1, 3] }, 409, 'SITE_DELETED');
-      for (const ids of [[], [1, 1], [null], ['1'], [0]]) await error('POST', 'site/approve', { ids }, 400, 'INVALID_FIELD');
-      await error('DELETE', 'site?ids=1&ids=1', undefined, 400, 'INVALID_FIELD');
+      for (const ids of [[], [1, 1], [null], ['1'], [0]]) await error('POST', 'site/approve', { ids }, 400, 'INVALID_FORMAT');
+      await error('DELETE', 'site?ids=1&ids=1', undefined, 400, 'INVALID_FORMAT');
       await error('PATCH', 'site/restore/2147483648', undefined, 404, 'NOT_FOUND');
       assert.equal(await rev(), 1n);
       assert.deepEqual(await published(), ['Spring', 'Summer']);

@@ -67,7 +67,7 @@ export async function totpSettings(ctx, route, body) {
   }
   if (route === 'POST /totp/disable') {
     if (!totp) throw totpDisabled();
-    if (body?.totpCode === undefined) throw invalidField('totpCode', 'Enter your current verification code.');
+    if (body?.totpCode === undefined) throw invalidField('totpCode', 'REQUIRED', 'Enter your current verification code.');
     if (verifyStep(totp.secretEncrypted, body.totpCode, now, Number(totp.lastUsedStep), await totpKey(ctx)) === null) throw invalidTotp();
     await write(ctx, orm.delete(adminTotp).where(eq(adminTotp.adminId, 1)));
     await clearPendingTotp(ctx);

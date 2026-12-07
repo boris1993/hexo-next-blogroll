@@ -1,16 +1,10 @@
 'use strict';
 
 import lexer from 'nunjucks/src/lexer.js';
-import { HttpError } from '../http.js';
+import { HttpError, invalidField, requiredText } from '../http.js';
 
 const closing = { linkgrid: 'endlinkgrid', lg: 'endlg' };
 const invalidGrid = () => new HttpError(400, 'INVALID_LINKGRID', 'Paste complete linkgrid or lg blocks.');
-
-function invalidRow(line, message, field) {
-  const error = new HttpError(400, 'INVALID_IMPORT_ROW', message, field);
-  error.line = line;
-  return error;
-}
 
 function readTag(nextToken) {
   let token = nextToken();
@@ -38,22 +32,24 @@ function readRow([, delimiter = '|', comment = '%'], row, line) {
   const fields = row.split(delimiter).map(field => field.trim());
   const [siteName, siteUrl, siteDescription = '', faviconUrl = ''] = fields;
   if (siteName[0] === comment) return null;
-  if (!siteName || !siteUrl || fields.length > 4) {
-    throw invalidRow(line, 'Enter a name and site URL, followed by an optional description and favicon.');
-  }
-  if (/[\u2028\u2029]/u.test(siteName + siteDescription)) throw invalidRow(line, 'Use a single line for the name and description.');
-  for (const [key, value] of [['siteUrl', siteUrl], ['faviconUrl', faviconUrl]]) {
-    if (Buffer.byteLength(value) > 2048) throw invalidRow(line, 'The field exceeds 2048 bytes.', key);
+  if (fields.length > 4) throw invalidField('source', 'TOO_MANY_COLUMNS', 'Use at most four columns.', { max: 4 }, line);
+  if (!siteName || !siteUrl) throw invalidField(siteName ? 'siteUrl' : 'siteName', 'REQUIRED', 'This field is required.', undefined, line);
+  for (const [field, value] of Object.entries({ siteName, siteUrl, siteDescription, faviconUrl })) {
+    if ((field === 'siteName' || field === 'siteDescription') && /[\u2028\u2029]/u.test(value)) {
+      throw invalidField(field, 'LINE_BREAK', 'Use a single line.', undefined, line);
+    }
+    if ((field === 'siteUrl' || field === 'faviconUrl') && Buffer.byteLength(value) > 2048) {
+      throw invalidField(field, 'TOO_MANY_BYTES', 'The field exceeds 2048 bytes.', { max: 2048 }, line);
+    }
   }
   return { siteName, siteUrl, siteDescription, faviconUrl };
 }
 
 export function parseLinkgridImport(body) {
-  const { source } = body ?? {};
-  if (typeof source !== 'string' || !source.trim() || source.includes('\0') || !source.isWellFormed()) throw invalidGrid();
+  const source = requiredText('source', body?.source);
+  if (!source.trim()) throw invalidField('source', 'REQUIRED', 'Paste a linkgrid block.');
 
   const sites = [];
-  const seen = new Set();
   const tokens = lexer.lex(source.replace(/\r\n?/g, '\n'));
   function nextToken() {
     try {
@@ -76,12 +72,6 @@ export function parseLinkgridImport(body) {
           if (!row.trim()) continue;
           const site = readRow(block.args, row, line);
           if (!site) continue;
-          if (seen.has(site.siteUrl)) {
-            const error = new HttpError(409, 'SITE_URL_EXISTS', 'This site URL appears more than once.', 'siteUrl');
-            error.line = line;
-            throw error;
-          }
-          seen.add(site.siteUrl);
           sites.push(site);
         }
         block = undefined;

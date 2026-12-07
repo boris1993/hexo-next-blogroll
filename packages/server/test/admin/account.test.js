@@ -48,6 +48,10 @@ for (const type of ['MYSQL', 'PG']) {
     }
     const login = (body = valid) => post('/api/v1/login', body);
     try {
+      const badAddress = await request('GET', '/', undefined, undefined, origin, { 'x-forwarded-proto': 'invalid' });
+      assert.equal(badAddress.status, 400);
+      assert.equal(badAddress.headers.get('cache-control'), 'no-store');
+      assert.deepEqual((await badAddress.json()).error, { code: 'INVALID_REQUEST', message: 'Invalid request address.' });
       assert.equal((await get('/')).headers.get('location'), '/admin');
       assert.equal((await get('/admin/login')).headers.get('location'), '/admin/register');
       assert.equal(await (await get('/admin/register')).text(), 'index.html');
@@ -58,9 +62,9 @@ for (const type of ['MYSQL', 'PG']) {
       await error(get(settings + '/build-secret'), 401, 'UNAUTHENTICATED');
       await error(post(settings + '/build-secret/reset', {}), 401, 'UNAUTHENTICATED');
       await error(request('POST', '/api/v1/register', {}, null, 'https://other.example'), 403, 'ORIGIN_DENIED');
-      await error(post('/api/v1/register', { username, password: '😀'.repeat(5) }), 400, 'INVALID_FIELD');
-      await error(post('/api/v1/register', { username, password: '😀'.repeat(129) }), 400, 'INVALID_FIELD');
-      await error(post('/api/v1/register', { username, password: 'one\ntwo' }), 400, 'INVALID_FIELD');
+      await error(post('/api/v1/register', { username, password: '😀'.repeat(5) }), 400, 'TOO_SHORT');
+      await error(post('/api/v1/register', { username, password: '😀'.repeat(129) }), 400, 'TOO_LONG');
+      await error(post('/api/v1/register', { username, password: 'one\ntwo' }), 400, 'LINE_BREAK');
       const pair = await Promise.all([1, 2].map(() => post('/api/v1/register', { username: ' Owner ', password })));
       assert.deepEqual(pair.map(r => r.status).sort(), [201, 404]);
       await error(post('/api/v1/register', {}), 404, 'NOT_FOUND');
@@ -90,7 +94,7 @@ for (const type of ['MYSQL', 'PG']) {
       assert.deepEqual(await json(session(a)), { username });
       const other = firstCookie(await login());
       await error(request('PATCH', settings + '/password', { currentPassword: 'wrong', newPassword: replacement }, a), 401, 'INVALID_CREDENTIALS');
-      await error(request('PATCH', settings + '/password', { currentPassword: password, newPassword: '😀'.repeat(5) }, a), 400, 'INVALID_FIELD');
+      await error(request('PATCH', settings + '/password', { currentPassword: password, newPassword: '😀'.repeat(5) }, a), 400, 'TOO_SHORT');
       assert.equal((await request('PATCH', settings + '/password', { currentPassword: password, newPassword: replacement }, a)).status, 204);
       await error(session(other), 401, 'UNAUTHENTICATED');
       assert.deepEqual(await json(session(a)), { username });
@@ -142,7 +146,7 @@ for (const type of ['MYSQL', 'PG']) {
       const renewed = await json(post(recoveryPath, {}, a));
       assert.notEqual(renewed.recoveryCode, rotated.recoveryCode);
       const disable = body => post(admin + '/totp/disable', body, a);
-      await error(disable({}), 400, 'INVALID_FIELD');
+      await error(disable({}), 400, 'REQUIRED');
       await error(disable({ totpCode: 'invalid' }), 400, 'INVALID_TOTP');
       assert.equal((await json(get(recoveryPath, a))).recoveryCode, renewed.recoveryCode);
       now += 30000;
@@ -156,15 +160,15 @@ for (const type of ['MYSQL', 'PG']) {
       await error(post(admin + '/passkeys', { flowId: options.flowId, credential: {}, name: 'Laptop' }, a), 400, 'INVALID_FLOW');
       const authenticator = testAuthenticator(origin, 'bada5566-a7aa-401f-bd96-45619a55120d');
       const register = (flow, extra = {}) => post(admin + '/passkeys', { flowId: flow.flowId, credential: authenticator.enroll(flow.publicKey), ...extra }, a);
-      await error(register(options, { locale: 'unsupported' }), 400, 'INVALID_FIELD');
-      await error(register(options, { name: '   ' }), 400, 'INVALID_FIELD');
+      await error(register(options, { locale: 'unsupported' }), 400, 'INVALID_FORMAT');
+      await error(register(options, { name: '   ' }), 400, 'REQUIRED');
       const key = await json(register(options), 201);
       assert.equal(key.name, '1Password');
       assert.deepEqual(await json(get(admin + '/passkeys', a)), [key]);
       const duplicate = await json(post(admin + '/passkeys/options', {}, a));
       await error(register(duplicate), 409, 'PASSKEY_EXISTS');
       const keyPath = admin + '/passkeys/' + key.id;
-      await error(request('PATCH', keyPath, { name: '  ' }, a), 400, 'INVALID_FIELD');
+      await error(request('PATCH', keyPath, { name: '  ' }, a), 400, 'REQUIRED');
       await error(request('PATCH', admin + '/passkeys/2147483648', { name: 'Name' }, a), 404, 'NOT_FOUND');
       await error(request('PATCH', admin + '/passkeys/98765', { name: 'Missing' }, a), 404, 'NOT_FOUND');
       const renamed = { id: key.id, name: '我的电脑' };

@@ -3,9 +3,9 @@
 export const noContent = () => new Response(null, { status: 204 });
 
 export class HttpError extends Error {
-  constructor(status, code, message, field) {
+  constructor(status, code, message, field, params, line) {
     super(message);
-    Object.assign(this, { status, code, field });
+    Object.assign(this, { status, code, field, params, line });
   }
 }
 
@@ -16,15 +16,22 @@ export function validateTransport(url, env, localPeer = true) {
   }
 }
 
-export function invalidField(field, message) {
-  return new HttpError(400, 'INVALID_FIELD', message, field);
+export function invalidField(field, code, message, params, line) {
+  return new HttpError(400, code, message, field, params, line);
+}
+
+export function requiredText(field, value) {
+  if (value == null || value === '') throw invalidField(field, 'REQUIRED', 'This field is required.');
+  if (typeof value !== 'string') throw invalidField(field, 'INVALID_TYPE', 'Enter text.');
+  if (value.includes('\0') || !value.isWellFormed()) throw invalidField(field, 'INVALID_UNICODE', 'Enter valid Unicode text.');
+  return value;
 }
 
 export async function readJson(request) {
   const type = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send a JSON request body.');
   const maxBytes = 32768;
-  const oversized = () => new HttpError(413, 'PAYLOAD_TOO_LARGE', 'The request body is too large.');
+  const oversized = () => new HttpError(413, 'PAYLOAD_TOO_LARGE', 'The request body is too large.', undefined, { max: maxBytes });
   if (Number(request.headers.get('content-length')) > maxBytes) throw oversized();
   const reader = request.body?.getReader();
   const chunks = [];
@@ -37,7 +44,9 @@ export async function readJson(request) {
       if (size > maxBytes) throw oversized();
       chunks.push(value);
     }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size)));
+    const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size)));
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalidField('body', 'INVALID_TYPE', 'Send a JSON object.');
+    return body;
   } catch (error) {
     if (error instanceof HttpError) throw error;
     throw new HttpError(400, 'INVALID_JSON', 'The request body is not valid JSON.');
@@ -46,10 +55,10 @@ export async function readJson(request) {
   }
 }
 
-export function errorResponse(error) {
+export function errorResponse(error, headers) {
   if (!(error instanceof HttpError)) error = new HttpError(500, 'INTERNAL_ERROR', 'Internal server error.');
-  const { status, code, message, field, line } = error;
-  return Response.json({ error: { code, message, field, line } }, { status });
+  const { status, code, message, field, line, params } = error;
+  return Response.json({ error: { code, message, field, line, params } }, { status, headers });
 }
 
 export function databaseUnavailableResponse(request) {

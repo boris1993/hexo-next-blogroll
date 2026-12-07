@@ -36,7 +36,7 @@ function enrollmentBrowser(headers) {
 }
 
 export function passkeyName(aaguid, headers, locale = 'en') {
-  if (typeof locale !== 'string' || !Object.hasOwn(labels, locale)) throw invalidField('locale', 'Choose a supported language.');
+  if (typeof locale !== 'string' || !Object.hasOwn(labels, locale)) throw invalidField('locale', 'INVALID_FORMAT', 'Choose a supported language.');
   const language = labels[locale];
   const provider = providerNames[aaguid];
   if (provider) return provider[language.tag] ?? provider['en-US'];

@@ -25,7 +25,7 @@ test('unknown authenticators fall back to localized browser or generic labels', 
     assert.equal(passkeyName(zero, new Headers({ 'sec-ch-ua': '"New Browser";v="1"', 'user-agent': 'unknown' }), locale), generic);
   }
   assert.equal(passkeyName(zero, new Headers()), 'Passkey');
-  assert.throws(() => passkeyName(zero, firefox, 'constructor'), { code: 'INVALID_FIELD', field: 'locale' });
+  assert.throws(() => passkeyName(zero, firefox, 'constructor'), { code: 'INVALID_FORMAT', field: 'locale' });
 });
 
 test('browser hints prefer specific known brands and fall back to the browser signature', () => {

@@ -55,10 +55,16 @@ test('preserves pasted values and leaves omitted description and favicon blank',
   ]);
 });
 
-test('preserves source line numbers on malformed and duplicate rows', () => {
-  const wrap = rows => ['{% lg %}', '', ...rows, '{% endlg %}'].join('\n');
-  const valid = 'Site | https://site.test/ | About | https://site.test/icon';
-  assert.throws(() => parseLinkgridImport({ source: wrap(['Name | ']) }), { code: 'INVALID_IMPORT_ROW', line: 3 });
-  assert.throws(() => parseLinkgridImport({ source: wrap([valid, valid]) }), { code: 'SITE_URL_EXISTS', line: 4 });
-  assert.throws(() => parseLinkgridImport(null), { code: 'INVALID_LINKGRID' });
+test('reports the source line and field or bound for malformed rows', () => {
+  const wrap = row => ['{% lg %}', '', row, '{% endlg %}'].join('\n');
+  for (const [row, field, code, params] of [
+    ['Name | ', 'siteUrl', 'REQUIRED'],
+    [' | /site', 'siteName', 'REQUIRED'],
+    ['Name | /site | Desc | Icon | Extra', 'source', 'TOO_MANY_COLUMNS', { max: 4 }],
+    ['Name | /site | one\u2028two', 'siteDescription', 'LINE_BREAK'],
+    ['Name | ' + '🌍'.repeat(513), 'siteUrl', 'TOO_MANY_BYTES', { max: 2048 }],
+  ]) {
+    assert.throws(() => parseLinkgridImport({ source: wrap(row) }), { field, code, params, line: 3 });
+  }
+  assert.throws(() => parseLinkgridImport(null), { field: 'source', code: 'REQUIRED' });
 });

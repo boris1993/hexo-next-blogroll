@@ -1,6 +1,6 @@
 'use strict';
 
-import { HttpError, invalidField, readJson } from '../http.js';
+import { HttpError, invalidField, readJson, requiredText } from '../http.js';
 import { normalizeSiteField } from '../site-fields.js';
 
 const siteFields = ['siteName', 'siteDescription', 'siteUrl', 'faviconUrl'];
@@ -10,10 +10,9 @@ const invalidToken = () => new HttpError(400, 'INVALID_TURNSTILE', 'Please compl
 function normalize(body) {
   const fields = {};
   for (const field of siteFields) fields[field] = normalizeSiteField(field, body?.[field]);
-  const raw = body?.turnstileToken;
-  if (typeof raw !== 'string' || !raw.trim()) throw invalidField('turnstileToken', 'This field is required.');
-  if (raw.includes('\0') || !raw.isWellFormed()) throw invalidField('turnstileToken', 'Enter valid Unicode text.');
-  if ([...raw].length > 2048) throw invalidField('turnstileToken', 'The verification token is too long.');
+  const raw = requiredText('turnstileToken', body.turnstileToken);
+  if (!raw.trim()) throw invalidField('turnstileToken', 'REQUIRED', 'This field is required.');
+  if ([...raw].length > 2048) throw invalidField('turnstileToken', 'TOO_LONG', 'The verification token is too long.', { max: 2048 });
   fields.turnstileToken = raw;
   return fields;
 }
@@ -66,7 +65,7 @@ export async function submit(request, db, env, fetch) {
     for (const [column, field] of [['site_url', 'siteUrl'], ['favicon_url', 'faviconUrl']]) {
       if ((error.code === '23514' && error.constraint === `sites_${column}_check`)
         || (error.code === 'ER_DATA_TOO_LONG' && error.sqlMessage.includes(`'${column}'`))) {
-        throw invalidField(field, 'The URL exceeds 2048 bytes.');
+        throw invalidField(field, 'TOO_MANY_BYTES', 'The URL exceeds 2048 bytes.', { max: 2048 });
       }
     }
     throw error;
