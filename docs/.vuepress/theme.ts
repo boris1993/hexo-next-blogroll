@@ -9,6 +9,9 @@ export default hopeTheme({
   docsBranch: 'master',
   plugins: {
     catalog: false,
+    backToTop: false,
+    // https://github.com/vuepress-theme-hope/vuepress-theme-hope/issues/5530
+    activeHeaderLinks: false,
     redirect: {
       autoLocale: true,
       defaultLocale: '/zh/',

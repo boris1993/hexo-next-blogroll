@@ -13,13 +13,13 @@ export default defineUserConfig({
   locales: {
     '/zh/': {
       lang: 'zh-CN',
-      title: 'Hexo NexT 友情链接',
-      description: '让访客提交友情链接，在后台审核，并在下次构建博客时发布。',
+      title: 'Hexo NexT 友情链接插件',
+      description: '告别手动维护友链列表，从申请到发布全流程自动化。',
     },
     '/en/': {
       lang: 'en-US',
-      title: 'Hexo NexT Blogroll',
-      description: 'Accept, review, and publish link exchange requests on your NexT blog.',
+      title: 'Hexo NexT Blogroll Plugin',
+      description: 'Turn manual linkgrid editing into an effortless review-and-publish workflow.',
     },
   },
   theme,

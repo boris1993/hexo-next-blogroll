@@ -1,1 +1,8 @@
-// place your custom styles here
+:root {
+ text-autospace: normal;
+}
+
+pre,
+pre code {
+  text-autospace: no-autospace;
+}
