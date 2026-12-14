@@ -1,12 +1,8 @@
 # Blogroll v1 milestones
 
-A visitor submits a site from a NexT page, the owner approves it in the admin panel, and the next Hexo build publishes it alongside the owner's manually maintained links.
+> Archived v1 record. For current guidance see [AGENTS.md](../../AGENTS.md) and [open tasks](../../TASKS.md).
 
-Use this roadmap when choosing or verifying a milestone.
-A focused fix can go straight to its regression test.
-The repository rules and implementation status live in [AGENTS.md](AGENTS.md) and [TASKS.md](TASKS.md).
-The HTTP and database contracts are already written.
-Implement against [APIS.md](APIS.md) and [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+A visitor submits a site from a NexT page, the owner approves it in the admin panel, and the next Hexo build publishes it alongside the owner's manually maintained links.
 
 ## 1. Start the service with persistent storage
 
@@ -41,8 +37,8 @@ Verify both against the running service when it is ready.
   Wire its submit handler to `POST /api/v1/submit`.
   In jsdom, test the active linkgrid delimiter and the default pipe when the delimiter cannot be detected.
   Exercise a successful submission, a duplicate and a network failure.
-  Check the localized alert, field clearing only on success, and Turnstile reset after each request. [Form client](packages/plugin/src/form/client.js)
-- The generator currently reads a fixture.
+  Check the localized alert, field clearing only on success, and Turnstile reset after each request. [Form client](../../packages/plugin/src/form/client.js)
+- Replace the original fixture-backed generator with the approved-list API.
   Fetch the approved list with a build-time bearer secret.
   Generate twice without cleaning or editing the page, changing the API result between builds.
   Each eligible build must fetch once and render the new list at the marker, preserving manual entries and source Markdown.
@@ -50,7 +46,7 @@ Verify both against the running service when it is ready.
   A disabled plugin or a target page without the generation marker makes no request.
   An empty array produces no generated entries.
   Verify that a failed request, an unsuccessful HTTP status, invalid JSON and a non-array root each fail the build.
-  Check the rendered files for accidental inclusion of the build secret. [Link source](packages/plugin/src/sources/link-source.js) and [Hexo lifecycle tests](packages/plugin/test/integration/lifecycle.test.js)
+  Check the rendered files for accidental inclusion of the build secret. [Link source](../../packages/plugin/src/sources/link-source.js) and [Hexo lifecycle tests](../../packages/plugin/test/integration/lifecycle.test.js)
 
 ## 4. Give the owner access to the admin panel
 
@@ -80,7 +76,7 @@ After deleting the admin row in a test database, check that registration reopens
 ## 5. Moderate sites and recover deletions
 
 With the public list and admin session available, add the paginated management table and its trash view.
-Use the [admin list contract](APIS.md#site-management) for filtering, search and pagination.
+Use the [admin list contract](../../APIS.md#site-management) for filtering, search and pagination.
 Seed one pending, one approved and one recently deleted site.
 With a page size of one, omitting `status` and sending `status=all` must each yield the two live sites across two pages, with `total: 2`.
 The `deleted` filter must return the third site.
@@ -156,16 +152,3 @@ Organize the portal into focused components and use the existing React and RSuit
 Bind a fresh D1 database as `DB`. Maintain the SQLite Drizzle schema and reviewed Wrangler migrations alongside MySQL and PostgreSQL. Preserve API contracts, guarded atomic writes, primary reads for build-key validation and scheduled cleanup. Keep Argon2id parameters and track Free plan authentication CPU separately.
 
 Gate the production upload on the D1 migration. An unset or blank preview ID skips preview publication. A configured preview ID always targets its own D1 database. Verify locally with Wrangler, both SQL engine regression suites and the admin build. Verify hosted Workers Builds when platform credentials are available.
-
-## Working with subagents
-
-Delegate an independent outcome with its file ownership, contract section and acceptance check.
-For example, one agent can implement the two public routes in `packages/server/` while another connects their consumers in `packages/plugin/` using stub responses.
-The lead coordinates changes to shared files, integrates the real client and service, and resolves any contract discrepancy.
-A read-only reviewer can check the diff and test evidence against the milestone.
-
-Run `pnpm --dir packages/plugin test` for plugin changes, the server's scoped suite once added, and `pnpm test` from the root for the integrated change.
-Verify at least 80% branch coverage.
-At handoff, report the checks run and any remaining failure.
-Update [TASKS.md](TASKS.md) when implementation status changes.
-Revise this roadmap when a dependency or acceptance condition changes.

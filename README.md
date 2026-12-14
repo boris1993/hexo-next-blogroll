@@ -62,21 +62,24 @@ Check the deployment's **Build Logs** if the production migration fails. The Ver
 
 ### Cloudflare Workers
 
-In the same Cloudflare account as the Worker, open **Storage & databases → D1**, create an empty database named `hexo-blogroll`, and copy its database ID. In the Worker, set `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. The Worker runs cleanup hourly. [Create a D1 database](https://developers.cloudflare.com/d1/get-started/) · [Wrangler configuration](packages/server/cloudflare/wrangler.json)
+Choose the deployment path that matches your setup. Both paths use the same Worker and apply pending D1 migrations before upload.
+
+- **New Worker**. Use [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fboris1993%2Fhexo-next-blogroll) with the repository root as **Root directory**. Cloudflare provisions D1 and writes the database ID to the [root Wrangler configuration](wrangler.json). The release script reads the `DB` binding unless you override it with `D1_DATABASE_ID`. See [automatic resource provisioning](https://developers.cloudflare.com/workers/platform/deploy-buttons/#automatic-resource-provisioning).
+- **Connect an existing Worker manually**. In the same account, open **Storage & databases → D1**, [create an empty database](https://developers.cloudflare.com/d1/get-started/) named `hexo-blogroll`, and copy its ID. Connect the Git repository, set **Root directory** to `packages/server/cloudflare` and paste the ID as `D1_DATABASE_ID` under **Settings → Build → Build variables and secrets**. Leave the placeholder in the [wrapper configuration](packages/server/cloudflare/wrangler.json).
+
+In the Worker, set `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. The Worker runs cleanup hourly.
 
 The Wrangler configuration uses the account's default CPU limit. Workers Free includes D1, static assets and hourly triggers within plan quotas. Password registration and sign-in use Argon2id and may exceed the Free plan's 10 ms CPU limit. Use Workers Paid if authentication exceeds that limit. [Workers CPU limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
 
-Connect the Git repository and open **Settings → Build**. Set these values for the production branch.
+When using the button, confirm the build and deploy commands on the deployment form before starting. For either path, check these production branch settings under **Settings → Build**.
 
 | Setting | Value |
 | --- | --- |
-| Root directory | `packages/server/cloudflare` |
 | Build command | `pnpm run build` |
 | Deploy command | `pnpm run deploy` |
 | Build variable | `NODE_VERSION=24.22.1` |
-| Build secret | `D1_DATABASE_ID`, the D1 database ID you copied |
 
-Paste the ID under **Settings → Build → Build variables and secrets**. The deploy script checks the ID, applies pending D1 migrations, then uploads the Worker. Under **Build → API token**, select a Workers Builds API token with **Account → D1 → Edit** permission for this account. Keep the real ID out of the repository. Open the deployment's **Build logs** if a step fails. [Cloudflare wrapper scripts](packages/server/cloudflare/package.json) · [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets) · [Build API token](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#api-token)
+Under **Build → API token**, select a Workers Builds API token with **Account → D1 → Edit** permission for this account. If the first deployment fails, open **Build logs**, correct the token permissions or database binding indicated by the error, then retry the deployment. [Cloudflare wrapper scripts](packages/server/cloudflare/package.json) · [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets) · [Build API token](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#api-token)
 
 After the first D1 deployment, open the Worker URL and register the administrator. In **Settings → Build secret**, copy the new build secret into `BLOGROLL_BUILD_SECRET` in your Hexo build environment. Switching an existing Worker starts a fresh installation and leaves the old database and Hyperdrive resources in place. You can remove the old Cloudflare build variables `HYPERDRIVE_ID`, `HYPERDRIVE_PREVIEW_ID`, and `DATABASE_URL` once the D1 deployment is live.
 
@@ -116,6 +119,8 @@ In the admin portal, open **Settings → Build secret**, then click **Show** and
 
 ## Run tests
 
-Run `pnpm test`. To include the real database integration tests, set `TEST_MYSQL_URL` and `TEST_PG_URL` for disposable database instances. The test users need permission to create and drop isolated test databases.
+From the repository root, run `pnpm plugin:test` for the Hexo plugin, `pnpm server:test` for the server and admin portal, or `pnpm test` for the integrated suite.
+
+To include the real database integration tests, set `TEST_MYSQL_URL` and `TEST_PG_URL` for disposable database instances. The test users need permission to create and drop isolated test databases.
 
 To also exercise the Cloudflare runtime with local D1, build the admin UI and set `TEST_WRANGLER` to the absolute path to `packages/server/cloudflare/node_modules/.bin/wrangler` before running the suite.

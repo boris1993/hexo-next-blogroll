@@ -118,6 +118,7 @@ Each element contains exactly the four fields consumed by the plugin.
 
 The generator makes one fetch per eligible build, including incremental builds.
 A failed request, an unsuccessful HTTP status, invalid JSON or a JSON root other than an array fails the build.
+Within a valid array, the generator logs a warning for each invalid or unrenderable row and skips it. Valid rows retain their order.
 An empty array generates zero entries at the marker. Imported links can include HTTP or relative references. An empty description or favicon is emitted as an empty field so Hexo can apply the active NexT block defaults.
 
 ## Admin registration and sign-in
@@ -323,6 +324,7 @@ A supplied name is trimmed and must contain 1 to 32768 Unicode code points.
 When registration omits the name, use the registration AAGUID's display name from the bundled catalog, a label identifying the browser used to add it, or a generic passkey label, in that order.
 The optional locale controls generated names and accepts `en`, `zh-hans`, or `zh-hant`. The default is `en`.
 The AAGUID and browser information serve only to generate the display name.
+The [bundled catalog](packages/server/core/admin/passkey-provider-names.json) uses selected names from [FIDO display metadata](https://fidoalliance.org/metadata/) and the [community AAGUID snapshot](https://github.com/passkeydeveloper/passkey-authenticator-aaguids/blob/40e05b79b656d89798e41a0b6ed74eb37f2542f5/combined_aaguid.json). Registration resolves names locally.
 
 ## Deployment webhooks
 
