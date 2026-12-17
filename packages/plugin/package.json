@@ -40,7 +40,7 @@
     "hexo": ">=7",
     "hexo-renderer-marked": "^7.0.1",
     "hexo-theme-next": "^8.29.1",
-    "jsdom": "^31.2.0"
+    "jsdom": "^31.3.0"
   },
   "peerDependencies": {
     "hexo": ">=7"
