@@ -251,13 +251,13 @@ importers:
         version: 3.12.2(ws@8.23.1)
       drizzle-orm:
         specifier: 0.45.4
-        version: 0.45.4(@cloudflare/workers-types@5.20261208.1)(mysql2@3.26.6(@types/node@26.6.12))(pg@8.23.1)
+        version: 0.45.4(@cloudflare/workers-types@5.20261208.1)(mysql2@3.26.7(@types/node@26.6.12))(pg@8.23.1)
       i18next:
         specifier: 27.2.12
         version: 27.2.12
       mysql2:
-        specifier: ^3.26.6
-        version: 3.26.6(@types/node@26.6.12)
+        specifier: ^3.26.7
+        version: 3.26.7(@types/node@26.6.12)
       nunjucks:
         specifier: 3.2.4
         version: 3.2.4(chokidar@3.6.0)
@@ -3524,8 +3524,8 @@ packages:
     resolution: {integrity: sha512-kB/+YLCZXJP3ippQ1c3NG376og/Qz+pfojyYHKFQYf+2b43HJwGDy9tEY3HQfeAcrwqiuYg/Oe1ICQeNSviDTw==}
     engines: {node: '>=12'}
 
-  mysql2@3.26.6:
-    resolution: {integrity: sha512-Yspjv8EiJ/L5e7F4I/bOGyMBr46WMRlEwouEBQPmZmGoYVwbAPLcgJC8ebULQ9kmTguLoB9YwKWGCTfJeDPg7g==}
+  mysql2@3.26.7:
+    resolution: {integrity: sha512-zFbpbu0XKD7c4ayptRGAgz++ne7DoviZKnXebK5knmFEJejlBKSf8DZmJ/Kp+00oIqtMUOn3sHoCgSyTMthjsQ==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
@@ -7135,10 +7135,10 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.15
 
-  drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261208.1)(mysql2@3.26.6(@types/node@26.6.12))(pg@8.23.1):
+  drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261208.1)(mysql2@3.26.7(@types/node@26.6.12))(pg@8.23.1):
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261208.1
-      mysql2: 3.26.6(@types/node@26.6.12)
+      mysql2: 3.26.7(@types/node@26.6.12)
       pg: 8.23.1
 
   dunder-proto@1.0.1:
@@ -8035,7 +8035,7 @@ snapshots:
 
   muggle-string@1.0.6: {}
 
-  mysql2@3.26.6(@types/node@26.6.12):
+  mysql2@3.26.7(@types/node@26.6.12):
     dependencies:
       '@types/node': 26.6.12
       aws-ssl-profiles: 1.1.2
