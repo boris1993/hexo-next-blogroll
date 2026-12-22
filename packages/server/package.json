@@ -19,7 +19,7 @@
     "@simplewebauthn/server": "^14.2.0",
     "@vercel/functions": "4.0.4",
     "drizzle-orm": "0.45.4",
-    "i18next": "27.2.12",
+    "i18next": "27.2.15",
     "mysql2": "^3.27.0",
     "nunjucks": "3.2.4",
     "otpauth": "^9.4.0",
