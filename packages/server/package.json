@@ -27,7 +27,7 @@
     "qrcode.react": "4.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-i18next": "18.0.3",
+    "react-i18next": "18.0.4",
     "rsuite": "^6.0.0"
   },
   "devDependencies": {
