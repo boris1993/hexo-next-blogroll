@@ -280,8 +280,8 @@ importers:
         specifier: 18.0.4
         version: 18.0.4(@types/react@19.3.1)(i18next@27.2.16)(react@19.3.1)
       rsuite:
-        specifier: ^6.0.0
-        version: 6.2.5(@types/react@19.3.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^6.3.1
+        version: 6.3.1(@types/react@19.3.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -4047,8 +4047,8 @@ packages:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
 
-  rsuite@6.2.5:
-    resolution: {integrity: sha512-53A+M7LUxoPaq09DLtbvl50jBnFpW9qAxeHouJaToxt91XiwTbni6d7G6fAK8fZDsCxV2VtKilDNYtuHXLIAqw==}
+  rsuite@6.3.1:
+    resolution: {integrity: sha512-/B7kZuacQFjba+SqlNKqFnjAc9WXPKKxMbNxuqm2+Th22Vaht+B+AaqoMEPiY6NB+dLC513bEFaSmK6L92jaGg==}
     peerDependencies:
       react: '>=18'
       react-dom: '>=18'
@@ -8609,7 +8609,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  rsuite@6.2.5(@types/react@19.3.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  rsuite@6.3.1(@types/react@19.3.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@babel/runtime': 7.29.15
       '@juggle/resize-observer': 3.4.0
