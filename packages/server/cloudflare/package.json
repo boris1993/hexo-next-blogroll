@@ -13,6 +13,6 @@
     "@boris1993/hexo-next-blogroll-server": "workspace:*"
   },
   "devDependencies": {
-    "wrangler": "4.176.0"
+    "wrangler": "4.176.2"
   }
 }
